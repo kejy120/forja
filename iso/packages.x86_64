@@ -1,4 +1,5 @@
 base
+distrobox
 linux
 linux-firmware-intel
 linux-firmware-amdgpu
@@ -7,6 +8,7 @@ mkinitcpio
 mkinitcpio-archiso
 nano
 networkmanager
+podman
 sudo
 syslinux
 systemd
