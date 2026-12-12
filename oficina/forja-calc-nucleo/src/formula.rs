@@ -1,5 +1,7 @@
+//! Análisis de fórmulas, referencias y rangos de celdas.
+
 use super::{HashSet, Hoja, Pos, Valor};
-use Valor::*;
+use Valor::{Booleano, Error, Numero, Texto, Vacio};
 type Res<T> = Result<T, &'static str>;
 const MAL: &str = "#VALOR!";
 pub(super) enum Expr {
@@ -51,6 +53,11 @@ impl Concatenacion {
     }
 }
 impl Expr {
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::cast_precision_loss,
+        reason = "usa notación de operandos y el límite de celdas mantiene el conteo exacto en f64"
+    )]
     pub(super) fn eval(&self, h: &Hoja) -> Res<Valor> {
         match self {
             Self::Literal(Error(e)) => Err(e),
@@ -90,19 +97,20 @@ impl Expr {
                 if !(2..=3).contains(&args.len()) {
                     return Err(MAL);
                 }
-                if num(&args[0].eval(h)?)? != 0. {
-                    args[1].eval(h)
-                } else {
+                if num(&args[0].eval(h)?)? == 0. {
                     args.get(2).map_or(Ok(Booleano(false)), |e| e.eval(h))
+                } else {
+                    args[1].eval(h)
                 }
             }
             Self::Funcion(f, args) => {
                 let mut vals = Vec::new();
                 let mut texto =
                     matches!(f.as_str(), "CONCATENATE" | "CONCAT").then(Concatenacion::default);
-                let mut agregar = |v| match &mut texto {
-                    Some(s) => s.agregar(v),
-                    None => {
+                let mut agregar = |v| {
+                    if let Some(s) = &mut texto {
+                        s.agregar(v)
+                    } else {
                         vals.push(v);
                         Ok(())
                     }
@@ -167,16 +175,16 @@ pub(super) fn excel(s: &str) -> String {
                 "CONTAR" => "COUNT",
                 "CONCATENAR" => "CONCATENATE",
                 _ => &palabra,
-            })
+            });
         } else {
-            out.push_str(&palabra)
+            out.push_str(&palabra);
         }
         palabra.clear();
         if ch == '"' {
-            texto = !texto
+            texto = !texto;
         }
         if ch != '\0' {
-            out.push(if !texto && ch == ';' { ',' } else { ch })
+            out.push(if !texto && ch == ';' { ',' } else { ch });
         }
     }
     out
@@ -259,7 +267,7 @@ impl<'a> Parser<'a> {
                 self.s = r;
                 if let Some(r) = r.strip_prefix('"') {
                     s.push('"');
-                    self.s = r
+                    self.s = r;
                 } else {
                     break;
                 }

@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ensure, etc, flujo, fs, inventario, nombre, permitido, seguro, Command, Context, Ejecutar,
+    Inventario, Path, PathBuf, Read, Result, Rutas, Set, Write,
+};
 use sha2::{Digest, Sha256};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::process::Stdio;
@@ -27,7 +30,8 @@ fn destino(r: &Rutas, p: &Path) -> Result<(PathBuf, bool)> {
                     nombre(usuario.to_str().context("Usuario inválido")?)
                         && partes.next().is_some()
                         && permitido(rel),
-                    "Ruta inválida {p:?}"
+                    "Ruta inválida: {}",
+                    p.display()
                 );
                 let base = seguro(&r.sistema, &Path::new("home").join(usuario))?;
                 ensure!(
@@ -40,7 +44,8 @@ fn destino(r: &Rutas, p: &Path) -> Result<(PathBuf, bool)> {
             let rel = p.strip_prefix("usuario")?;
             ensure!(
                 !rel.as_os_str().is_empty() && permitido(rel),
-                "Ruta no permitida: {p:?}"
+                "Ruta no permitida: {}",
+                p.display()
             );
             (&r.hogar, rel, false)
         }
@@ -207,9 +212,7 @@ fn permisos(dst: &Path, meta: &fs::Metadata, modo: u32) -> Result<()> {
 fn copiar(r: &Rutas, src: &Path, a: &Archivo, run: &Ejecutar) -> Result<()> {
     let (dst, admin) = destino(r, &a.p)?;
     if admin {
-        let modo = fs::metadata(&dst)
-            .map(|m| m.permissions().mode() & 0o777)
-            .unwrap_or(a.modo);
+        let modo = fs::metadata(&dst).map_or(a.modo, |m| m.permissions().mode() & 0o777);
         run(&[
             "sudo",
             "install",
@@ -269,21 +272,21 @@ pub fn importar(r: &Rutas, run: &Ejecutar, archivo: Option<&Path>, simular: bool
         if nombre(&p) {
             ejecutar(&["sudo", "pacman", "-S", "--needed", "--", &p]);
         } else {
-            i.omitidos.push(p)
+            i.omitidos.push(p);
         }
     }
     for p in i.aur {
         if nombre(&p) && !inventario::hardware(&p) {
             ejecutar(&["forja-app", "instalar", &p]);
         } else {
-            i.omitidos.push(p)
+            i.omitidos.push(p);
         }
     }
     for p in i.flatpak {
         if nombre(&p) {
             ejecutar(&["flatpak", "install", "--user", "flathub", &p]);
         } else {
-            i.omitidos.push(p)
+            i.omitidos.push(p);
         }
     }
     for (c, img) in i.cajas {
@@ -304,14 +307,14 @@ pub fn importar(r: &Rutas, run: &Ejecutar, archivo: Option<&Path>, simular: bool
                 "--yes",
             ]);
         } else {
-            i.omitidos.push(c)
+            i.omitidos.push(c);
         }
     }
     for (p, d) in i.apps {
         if nombre(&p) && matches!(d.as_str(), "ubuntu" | "fedora" | "debian" | "arch") {
             ejecutar(&["forja-app", "instalar", &p, "--distro", &d]);
         } else {
-            i.omitidos.push(p)
+            i.omitidos.push(p);
         }
     }
     for (n, a) in rutas.iter().enumerate() {
@@ -330,7 +333,7 @@ pub fn importar(r: &Rutas, run: &Ejecutar, archivo: Option<&Path>, simular: bool
         if nombre(&s) && s.ends_with(".service") {
             ejecutar(&["sudo", "systemctl", "enable", "--", &s]);
         } else {
-            i.omitidos.push(s)
+            i.omitidos.push(s);
         }
     }
     for o in i.omitidos {
@@ -357,7 +360,7 @@ fn destino_rescate(r: &Rutas, p: &Path) -> Result<Option<(PathBuf, PathBuf)>> {
     let raiz = partes.next().and_then(|s| s.to_str());
     let usuario = partes.next().and_then(|s| s.to_str()).unwrap_or_default();
     let resto: PathBuf = partes.collect();
-    ensure!(permitido(p), "Ruta no permitida {p:?}");
+    ensure!(permitido(p), "Ruta no permitida: {}", p.display());
     Ok(match raiz {
         Some("home") if nombre(usuario) => {
             let h = r.sistema.join("home").join(usuario);
@@ -406,7 +409,10 @@ pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) ->
     let archivo = seguro(dir, inventario)?;
     let programas = if let Some(e) = entradas.iter().find(|e| e.ruta == inventario) {
         let texto = fs::read_to_string(archivo)?;
-        ensure!(Sha256::digest(texto.as_bytes())[..] == e.sha256, "Inventario modificado");
+        ensure!(
+            Sha256::digest(texto.as_bytes())[..] == e.sha256,
+            "Inventario modificado"
+        );
         texto
     } else {
         ensure!(!archivo.try_exists()?, "Inventario sin verificar");
@@ -453,7 +459,10 @@ pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) ->
         tmp.as_file().sync_all()?;
         let mut hash = Sha256::new();
         std::io::copy(&mut tmp.reopen()?, &mut hash)?;
-        ensure!(hash.finalize()[..] == entrada.sha256, "Origen modificado durante la importación");
+        ensure!(
+            hash.finalize()[..] == entrada.sha256,
+            "Origen modificado durante la importación"
+        );
         let modo = fs::metadata(&src)?.permissions().mode() & 0o777;
         if dst.symlink_metadata().is_ok() {
             let previo = dst.with_file_name(format!(

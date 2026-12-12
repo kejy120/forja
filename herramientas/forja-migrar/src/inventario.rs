@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ensure, etc, fs, nombre, permitido, seguro, Context, Ejecutar, Inventario, Opciones, Path,
+    PathBuf, Result, Rutas,
+};
 use std::collections::BTreeMap;
 type Archivos = BTreeMap<PathBuf, PathBuf>;
 pub fn hardware(s: &str) -> bool {
@@ -87,112 +90,127 @@ fn recorrer(
     }
     Ok(())
 }
-pub fn recoger(r: &Rutas, run: &Ejecutar, o: &Opciones) -> Result<(Inventario, Archivos)> {
-    let mut i = Inventario {
+#[expect(
+    clippy::too_many_lines,
+    reason = "conserva juntas la prioridad de gestores y el inventario para cada origen"
+)]
+pub fn recoger(
+    rutas: &Rutas,
+    run: &Ejecutar,
+    opciones: &Opciones,
+) -> Result<(Inventario, Archivos)> {
+    let mut inventario = Inventario {
         version: 1,
-        solo_config: o.solo_config,
+        solo_config: opciones.solo_config,
         ..Default::default()
     };
-    let mut a = Archivos::new();
-    let hogares = r.sistema.join("home");
+    let mut archivos = Archivos::new();
+    let hogares = rutas.sistema.join("home");
     if hogares.is_dir() {
-        for e in fs::read_dir(&hogares)? {
-            let e = e?;
-            if e.file_type()?.is_dir() {
-                let prefijo = Path::new("home").join(e.file_name());
-                if !o
-                    .excluir
-                    .iter()
-                    .any(|g| g.matches_path(&prefijo) || g.matches_path(&e.path()))
-                {
-                    recorrer(&e.path(), &prefijo, Path::new(""), &mut a, &mut i, o)?;
+        for entrada in fs::read_dir(&hogares)? {
+            let entrada = entrada?;
+            if entrada.file_type()?.is_dir() {
+                let prefijo = Path::new("home").join(entrada.file_name());
+                if !opciones.excluir.iter().any(|patron| {
+                    patron.matches_path(&prefijo) || patron.matches_path(&entrada.path())
+                }) {
+                    recorrer(
+                        &entrada.path(),
+                        &prefijo,
+                        Path::new(""),
+                        &mut archivos,
+                        &mut inventario,
+                        opciones,
+                    )?;
                 }
             }
         }
     }
-    if r.hogar.parent() != Some(hogares.as_path()) {
+    if rutas.hogar.parent() != Some(hogares.as_path()) {
         recorrer(
-            &r.hogar,
+            &rutas.hogar,
             Path::new("usuario"),
             Path::new(""),
-            &mut a,
-            &mut i,
-            o,
+            &mut archivos,
+            &mut inventario,
+            opciones,
         )?;
     }
-    for (id, base, p) in [
-        ("tema", &r.forja, ".config/forja/tema"),
-        ("perfiles", &r.forja, "var/lib/forja/perfiles.toml"),
+    for (id, base, ruta) in [
+        ("tema", &rutas.forja, ".config/forja/tema"),
+        ("perfiles", &rutas.forja, "var/lib/forja/perfiles.toml"),
         (
             "perfiles-sistema",
-            &r.sistema,
+            &rutas.sistema,
             "var/lib/forja/perfiles.toml",
         ),
     ] {
-        if let Ok(src) = seguro(base, Path::new(p)) {
+        if let Ok(src) = seguro(base, Path::new(ruta)) {
             if src.is_file()
                 && !src.starts_with(&hogares)
-                && !a.values().any(|v| v == &src)
-                && !o.excluir.iter().any(|g| g.matches_path(Path::new(p)))
+                && !archivos.values().any(|valor| valor == &src)
+                && !opciones
+                    .excluir
+                    .iter()
+                    .any(|patron| patron.matches_path(Path::new(ruta)))
             {
-                a.insert(id.into(), src);
+                archivos.insert(id.into(), src);
             }
         }
     }
     if let Ok(lista) = run(&["pacman", "-Qqen"]) {
-        i.origen = "pacman".into();
+        inventario.origen = "pacman".into();
         for (texto, destino) in [
-            (lista, &mut i.arch),
-            (run(&["pacman", "-Qqem"])?, &mut i.aur),
+            (lista, &mut inventario.arch),
+            (run(&["pacman", "-Qqem"])?, &mut inventario.aur),
         ] {
-            for s in texto.lines() {
-                if nombre(s) && !hardware(s) {
-                    destino.insert(s.into());
+            for paquete in texto.lines() {
+                if nombre(paquete) && !hardware(paquete) {
+                    destino.insert(paquete.into());
                 } else {
-                    i.omitidos.push(s.into())
+                    inventario.omitidos.push(paquete.into());
                 }
             }
         }
-        for l in run(&["pacman", "-Qii"])?.lines() {
-            let Some(p) = l
+        for linea in run(&["pacman", "-Qii"])?.lines() {
+            let Some(ruta) = linea
                 .trim()
                 .strip_prefix("MODIFIED")
                 .map(str::trim)
-                .and_then(|p| p.strip_prefix('/'))
+                .and_then(|ruta| ruta.strip_prefix('/'))
             else {
                 continue;
             };
-            let p = Path::new(p);
-            if etc(p)
-                && !o
-                    .excluir
-                    .iter()
-                    .any(|g| g.matches_path(p) || g.matches_path(&r.sistema.join(p)))
+            let ruta = Path::new(ruta);
+            if etc(ruta)
+                && !opciones.excluir.iter().any(|patron| {
+                    patron.matches_path(ruta) || patron.matches_path(&rutas.sistema.join(ruta))
+                })
             {
-                if let Ok(src) = seguro(&r.sistema, p) {
+                if let Ok(src) = seguro(&rutas.sistema, ruta) {
                     if src.is_file() {
-                        a.insert(p.into(), src);
+                        archivos.insert(ruta.into(), src);
                         continue;
                     }
                 }
             }
-            i.omitidos.push(p.display().to_string());
+            inventario.omitidos.push(ruta.display().to_string());
         }
     } else {
-        externos(run, &mut i);
+        externos(run, &mut inventario);
     }
     let mut consulta = |args: &[&str]| {
-        run(args).unwrap_or_else(|e| {
-            i.omitidos.push(format!("{}: {e}", args[0]));
+        run(args).unwrap_or_else(|entrada| {
+            inventario.omitidos.push(format!("{}: {entrada}", args[0]));
             String::new()
         })
     };
-    i.flatpak = consulta(&["flatpak", "list", "--app", "--columns=application"])
+    inventario.flatpak = consulta(&["flatpak", "list", "--app", "--columns=application"])
         .lines()
-        .filter(|s| nombre(s) && s.contains('.'))
+        .filter(|paquete| nombre(paquete) && paquete.contains('.'))
         .map(String::from)
         .collect();
-    for l in consulta(&[
+    for linea in consulta(&[
         "systemctl",
         "list-unit-files",
         "--state=enabled",
@@ -201,39 +219,42 @@ pub fn recoger(r: &Rutas, run: &Ejecutar, o: &Opciones) -> Result<(Inventario, A
     ])
     .lines()
     {
-        if let Some(s) = l
+        if let Some(paquete) = linea
             .split_whitespace()
             .next()
-            .filter(|s| nombre(s) && s.ends_with(".service"))
+            .filter(|paquete| nombre(paquete) && paquete.ends_with(".service"))
         {
-            i.servicios.insert(s.into());
+            inventario.servicios.insert(paquete.into());
         }
     }
-    for l in consulta(&["distrobox", "list", "--no-color"]).lines() {
-        let c: Vec<_> = l.split('|').map(str::trim).collect();
+    for linea in consulta(&["distrobox", "list", "--no-color"]).lines() {
+        let c: Vec<_> = linea.split('|').map(str::trim).collect();
         if c.len() >= 4 && c[1] != "NAME" && nombre(c[1]) {
-            i.cajas.insert((c[1].into(), c[3].into()));
+            inventario.cajas.insert((c[1].into(), c[3].into()));
         }
     }
-    for l in consulta(&["forja-app", "listar"]).lines() {
-        let c: Vec<_> = l.split('\t').collect();
+    for linea in consulta(&["forja-app", "listar"]).lines() {
+        let c: Vec<_> = linea.split('\t').collect();
         if c.len() == 3 {
             if let Some(d) = c[2]
                 .split_whitespace()
                 .next()
-                .and_then(|s| s.strip_prefix("forja-"))
+                .and_then(|paquete| paquete.strip_prefix("forja-"))
             {
-                i.apps.insert((c[0].into(), d.into()));
+                inventario.apps.insert((c[0].into(), d.into()));
             }
         }
     }
     ensure!(
-        !i.origen.is_empty() || !i.flatpak.is_empty() || !i.apps.is_empty() || !i.cajas.is_empty(),
+        !inventario.origen.is_empty()
+            || !inventario.flatpak.is_empty()
+            || !inventario.apps.is_empty()
+            || !inventario.cajas.is_empty(),
         "Sin gestor de paquetes compatible"
     );
-    Ok((i, a))
+    Ok((inventario, archivos))
 }
-fn externos(run: &Ejecutar, i: &mut Inventario) {
+fn externos(run: &Ejecutar, inventario: &mut Inventario) {
     let gestores: &[(&[&str], &str)] = &[
         (&["apt-mark", "showmanual"], "ubuntu"),
         (
@@ -254,32 +275,31 @@ fn externos(run: &Ejecutar, i: &mut Inventario) {
     ];
     for &(args, distro) in gestores {
         let Ok(lista) = run(args) else { continue };
-        i.origen = args[0].to_owned();
+        args[0].clone_into(&mut inventario.origen);
         if args[0] == "zypper" {
-            i.omitidos.push(
+            inventario.omitidos.push(
                 "forja-app no ofrece openSUSE: se intentará Ubuntu para paquetes sin equivalente"
                     .into(),
             );
         }
-        for l in lista.lines() {
-            let s = if args[0] == "zypper" {
-                let mut columnas = l.split('|').map(str::trim);
-                if !columnas.next().is_some_and(|v| v.starts_with('i')) {
+        for linea in lista.lines() {
+            let paquete = if args[0] == "zypper" {
+                let mut columnas = linea.split('|').map(str::trim);
+                if !columnas.next().is_some_and(|valor| valor.starts_with('i')) {
                     continue;
                 }
                 columnas.nth(1).unwrap_or_default()
             } else {
-                l.split(':').next().unwrap_or_default().trim()
+                linea.split(':').next().unwrap_or_default().trim()
             };
-            if !nombre(s) || hardware(s) {
-                i.omitidos.push(s.into());
+            if !nombre(paquete) || hardware(paquete) {
+                inventario.omitidos.push(paquete.into());
                 continue;
             }
-            let arch = match s {
+            let arch = match paquete {
                 "build-essential" | "gcc-c++" | "gcc-fortran" => "base-devel",
-                "python3" => "python",
+                "python3" | "python3-devel" | "python3-dev" => "python",
                 "python3-pip" => "python-pip",
-                "python3-devel" | "python3-dev" => "python",
                 "openssh-client" | "openssh-server" | "openssh-clients" => "openssh",
                 "libssl-dev" | "openssl-devel" | "libopenssl-devel" => "openssl",
                 "firefox-esr" | "MozillaFirefox" => "firefox",
@@ -293,13 +313,13 @@ fn externos(run: &Ejecutar, i: &mut Inventario) {
                 "git" | "firefox" | "vim" | "neovim" | "curl" | "wget" | "htop" | "tmux"
                 | "zsh" | "fish" | "nano" | "vlc" | "gimp" | "inkscape" | "ripgrep" | "flatpak"
                 | "podman" | "distrobox" | "nodejs" | "npm" | "cmake" | "unzip" | "rsync"
-                | "thunderbird" => s,
+                | "thunderbird" => paquete,
                 _ => {
-                    i.apps.insert((s.into(), distro.into()));
+                    inventario.apps.insert((paquete.into(), distro.into()));
                     continue;
                 }
             };
-            i.arch.insert(arch.into());
+            inventario.arch.insert(arch.into());
         }
         break;
     }

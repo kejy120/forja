@@ -1,3 +1,5 @@
+//! Pruebas de integración de la interfaz pública.
+
 use std::{fs, path::Path, process::Command};
 use tempfile::tempdir;
 const BIN: &str = env!("CARGO_BIN_EXE_forja-perfil");
@@ -32,7 +34,7 @@ fn ciclo_idempotente() {
     esperados.sort();
     assert_eq!(listado.lines().collect::<Vec<_>>(), esperados);
     for nombre in listado.lines() {
-        assert!(!ejecutar(raiz, &["mostrar", nombre]).is_empty());
+        assert_ne!(ejecutar(raiz, &["mostrar", nombre]), "");
         for accion in ["añadir", "quitar"] {
             let salida = ejecutar(raiz, &[accion, nombre]);
             assert!(salida.contains("pacman"));

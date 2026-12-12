@@ -202,7 +202,7 @@ pub fn nombre_valido(nombre: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_+.-".contains(&b))
 }
 
-fn paquetes(salida: &str, fuente: Fuente, aur: bool) -> Vec<Hallazgo> {
+fn paquetes(salida: &str, fuente: &Fuente, aur: bool) -> Vec<Hallazgo> {
     salida
         .lines()
         .filter_map(|linea| {
@@ -227,7 +227,7 @@ fn pacman(ejecutor: &mut impl Ejecutor, nombre: &str) -> Result<Vec<Hallazgo>> {
     )?;
     Ok(paquetes(
         salida.as_deref().unwrap_or_default(),
-        Fuente::Pacman,
+        &Fuente::Pacman,
         false,
     ))
 }
@@ -241,7 +241,7 @@ fn aur(ejecutor: &mut impl Ejecutor, nombre: &str) -> Result<Vec<Hallazgo>> {
             ),
             true,
         )? {
-            return Ok(paquetes(&salida, Fuente::Aur { ayudante }, true));
+            return Ok(paquetes(&salida, &Fuente::Aur { ayudante }, true));
         }
     }
     Ok(Vec::new())

@@ -14,6 +14,22 @@ Alcance: herramientas y oficina. El instalador se comprueba aparte, sin sumarlo.
 | 1 | 60/100 | S3–S7 y S9. Las cinco regresiones iniciales de red, Android y rescate fallaron antes del parche y pasaron después. Se acotó también la concatenación en Calc. Pendientes S1, S2, la prueba de permisos de documentos y la verificación global, bloqueada entonces por el lock del instalador. |
 | 2 | 100/100 | S1–S10. `cargo audit` limpio en ambos locks, los cuatro controles de `cargo deny --locked check` pasan en ambos. Pruebas de permisos, inventario, cambio de origen y partición ajena verdes. `bash pruebas/verificar.sh`: 101 pruebas aprobadas en los tres workspaces, salida 0. `verify.mjs`: Clippy, pruebas y compilación pasan en cada workspace del carril. |
 
+## Funcionalidad por ronda
+
+| Ronda | Puntos | Evidencia |
+|---|---:|---|
+| 0 | 90/100 | Pruebas de ambos workspaces verdes. Falla la ayuda CLI: `forja-calc --help` salía con error y una opción desconocida en Texto o Calc abría el editor. |
+| 1 | 100/100 | Nueva `tests/ayuda.rs` en los diez binarios: cada subcomando anunciado y con `--help`, opciones desconocidas rechazadas con salida distinta de 0. Simulación sin escrituras, ida y vuelta de documentos, fórmulas, rescate con hash válido y rechazo de hash alterado siguen cubiertos. `cargo llvm-cov --locked`: herramientas 67 pruebas, 85,77 % de líneas y 81,78 % de funciones. Oficina 15 pruebas, 81,75 % de líneas y 95,65 % de funciones. |
+
+## Estilo por ronda
+
+| Ronda | Puntos | Evidencia |
+|---|---:|---|
+| 0 | 60/100 | `cargo fmt --check` falla en herramientas. Clippy pedantic emite avisos en ambos workspaces. Faltan documentación de crates y de la API pública y hay ráfagas de nombres de una letra. |
+| 1 | 100/100 | `cargo fmt --check` limpio en ambos. `cargo clippy --locked --workspace --all-targets -- -D warnings -W clippy::pedantic -W missing_docs` limpio en ambos. Cinco `#[expect]` con motivo, solo para funciones largas, nombres de operandos y una comparación de rutas internas de APK. API pública con secciones `# Errors`. `git diff --check` limpio. |
+
+Seguridad sin regresión tras estas rondas: `cargo audit` y `cargo deny --locked check` siguen sin errores en ambos workspaces, y los locks no cambiaron. `pruebas/verificar.sh` pasa herramientas y oficina, pero falla la compilación del instalador (`Paquete: Clone`, `instalador/src`, carril ajeno en curso). No se tocó.
+
 ## Evidencia del 12 de diciembre de 2026
 
 * S1 y S2: RustSec `9af89d8dc`, 1641 avisos cargados. En herramientas se reemplazaron tres paquetes retirados de Serde 1.0.229 por 1.0.230. En oficina se eliminaron diez vulnerabilidades de `calamine`, `quick-xml` y `zip`, además de los avisos de `paste` y `lru`. Repetir desde cada workspace con `cargo audit` y `cargo deny --locked check`. No se excluyeron avisos RustSec. La política de licencias de herramientas excluye únicamente paquetes privados no publicables. En oficina queda un aviso no bloqueante de duplicación de `syn` 2 y 3: `derive_more-impl` y `darling_core` requieren versiones mayores distintas. No se ocultó.

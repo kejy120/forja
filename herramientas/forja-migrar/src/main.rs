@@ -1,3 +1,5 @@
+//! Interfaz de exportación, rescate e importación de sistemas.
+
 use anyhow::{ensure, Context, Result};
 use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
@@ -189,7 +191,10 @@ fn etc(p: &Path) -> bool {
         )
 }
 fn seguro(base: &Path, p: &Path) -> Result<PathBuf> {
-    ensure!(!base.ancestors().any(Path::is_symlink), "Enlace en ruta base");
+    ensure!(
+        !base.ancestors().any(Path::is_symlink),
+        "Enlace en ruta base"
+    );
     let mut ruta = base.to_owned();
     for c in p.components() {
         ensure!(matches!(c, Component::Normal(_)), "Ruta inválida");
@@ -203,9 +208,7 @@ fn main() -> Result<()> {
     let hogar = PathBuf::from(env::var_os("HOME").context("Falta HOME")?);
     let r = Rutas {
         sistema: "/".into(),
-        forja: env::var_os("FORJA_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| hogar.clone()),
+        forja: env::var_os("FORJA_HOME").map_or_else(|| hogar.clone(), PathBuf::from),
         hogar,
     };
     match cli.accion {

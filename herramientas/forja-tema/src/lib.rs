@@ -1,4 +1,7 @@
+//! Catálogo de paletas y generación de configuración de escritorio para Forja.
+
 #[path = "../../datos.rs"]
+/// Acceso a archivos de datos compartidos con las herramientas de Forja.
 pub mod datos;
 use anyhow::{ensure, Context, Result};
 use std::{
@@ -8,10 +11,13 @@ use std::{
 
 const ESTADO: &str = ".config/forja/tema";
 fn temas() -> PathBuf {
-    std::env::var_os("FORJA_TEMAS")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| datos::ruta("temas"))
+    std::env::var_os("FORJA_TEMAS").map_or_else(|| datos::ruta("temas"), PathBuf::from)
 }
+/// Enumera los temas disponibles.
+///
+/// # Errors
+///
+/// Si no se puede cargar el catálogo.
 pub fn listar() -> Result<Vec<String>> {
     let mut nombres = vec![];
     for dir in fs::read_dir(temas())? {
@@ -27,6 +33,11 @@ pub fn listar() -> Result<Vec<String>> {
     nombres.sort();
     Ok(nombres)
 }
+/// Lee el tema seleccionado bajo la raíz especificada, si existe.
+///
+/// # Errors
+///
+/// Si el archivo de estado no puede leerse.
 pub fn actual(raiz: &Path) -> Result<Option<String>> {
     match fs::read_to_string(raiz.join(ESTADO)) {
         Ok(s) => Ok(Some(s.trim().to_owned())),
@@ -36,6 +47,11 @@ pub fn actual(raiz: &Path) -> Result<Option<String>> {
 }
 
 // No seguir enlaces que redirijan las escrituras fuera de la raíz de ensayo.
+/// Guarda un archivo de configuración bajo la raíz.
+///
+/// # Errors
+///
+/// Si la ruta escapa de la raíz, contiene enlaces o falla la escritura.
 pub fn guardar(raiz: &Path, ruta: &str, texto: &str) -> Result<()> {
     ensure!(!raiz.as_os_str().is_empty(), "Raíz vacía");
     let mut destino = raiz.to_owned();
@@ -59,6 +75,11 @@ pub fn guardar(raiz: &Path, ruta: &str, texto: &str) -> Result<()> {
     Ok(())
 }
 
+/// Genera la configuración de escritorio para la paleta indicada.
+///
+/// # Errors
+///
+/// Si el tema no existe, sus datos no son válidos o no pueden escribirse.
 pub fn aplicar(raiz: &Path, nombre: &str) -> Result<()> {
     ensure!(
         listar()?.iter().any(|n| n == nombre),

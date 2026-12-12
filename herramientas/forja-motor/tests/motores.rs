@@ -1,3 +1,5 @@
+//! Pruebas de integración de la interfaz pública.
+
 use std::{fs, process::Command};
 use tempfile::tempdir;
 const BIN: &str = env!("CARGO_BIN_EXE_forja-motor");

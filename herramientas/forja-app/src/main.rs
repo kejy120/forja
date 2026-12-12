@@ -1,3 +1,5 @@
+//! Interfaz para buscar, instalar y quitar aplicaciones desde varias fuentes.
+
 mod comandos;
 mod fuentes;
 

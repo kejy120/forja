@@ -1,13 +1,21 @@
+//! Modelo de libros, celdas y dependencias de fórmulas de Forja Calc.
+
 mod formula;
 use formula::Expr;
 use std::collections::{HashMap, HashSet};
 #[derive(Clone, Debug, PartialEq, Default)]
+/// Resultado de evaluar una celda, separado de su entrada original.
 pub enum Valor {
+    /// Número finito.
     Numero(f64),
+    /// Texto literal.
     Texto(String),
+    /// Valor lógico.
     Booleano(bool),
+    /// Celda sin contenido.
     #[default]
     Vacio,
+    /// Código de error de hoja de cálculo.
     Error(&'static str),
 }
 impl std::fmt::Display for Valor {
@@ -33,33 +41,40 @@ impl Pos {
         }
         let c = col.bytes().fold(0u16, |n, b| n * 26 + u16::from(b - 64));
         let r: u32 = row.parse().ok()?;
-        if !(1..=1048576).contains(&r) || c > 16384 {
+        if !(1..=1_048_576).contains(&r) || c > 16_384 {
             return None;
         }
         Some(Self(r - 1, c - 1))
     }
 }
-/// Fila y columna desde cero.
+/// Convierte una fila y una columna de base cero a una dirección A1.
+#[must_use]
 pub fn direccion(fila: u32, col: u16) -> String {
     let mut c = u32::from(col) + 1;
     let mut s = String::new();
     while c > 0 {
         c -= 1;
         s.insert(0, (65 + (c % 26) as u8) as char);
-        c /= 26
+        c /= 26;
     }
     format!("{s}{}", fila + 1)
 }
 #[derive(Default)]
+/// Libro con hojas nombradas en el orden en que aparecen en el archivo.
 pub struct Libro {
+    /// Hojas con su nombre visible.
     pub hojas: Vec<(String, Hoja)>,
 }
 impl Libro {
+    #[must_use]
+    /// Crea un libro vacío con la hoja inicial.
     pub fn nuevo() -> Self {
         Self {
             hojas: vec![("Hoja1".into(), Hoja::default())],
         }
     }
+    #[must_use]
+    /// Busca una hoja por su nombre.
     pub fn hoja(&self, n: &str) -> Option<&Hoja> {
         self.hojas
             .iter()
@@ -74,16 +89,21 @@ struct Celda {
     deps: HashSet<Pos>,
 }
 #[derive(Default)]
+/// Celdas de una planilla, con sus entradas y dependencias calculadas.
 pub struct Hoja {
     datos: HashMap<Pos, Celda>,
     usuarios: HashMap<Pos, HashSet<Pos>>,
 }
 impl Hoja {
+    #[must_use]
+    /// Devuelve la expresión o el texto original de la celda.
     pub fn entrada(&self, a: &str) -> &str {
         Pos::parse(a)
             .and_then(|p| self.datos.get(&p))
             .map_or("", |c| &c.entrada)
     }
+    #[must_use]
+    /// Devuelve el resultado calculado para la dirección indicada.
     pub fn valor(&self, a: &str) -> Valor {
         Pos::parse(a).map_or(Valor::Error("#REF!"), |p| self.leer(p))
     }
@@ -94,6 +114,11 @@ impl Hoja {
             .unwrap_or_default()
     }
     /// Devuelve el tamaño del subgrafo afectado, incluida la edición.
+    /// Cambia la entrada de una celda y actualiza las dependencias.
+    ///
+    /// # Errors
+    ///
+    /// Si la dirección no es válida.
     pub fn editar(&mut self, a: &str, s: &str) -> Result<usize, String> {
         let p = Pos::parse(a).ok_or("Dirección inválida")?;
         self.poner(p, s);
@@ -132,7 +157,7 @@ impl Hoja {
         let mut afectados = HashSet::new();
         while let Some(p) = cola.pop() {
             if afectados.insert(p) {
-                cola.extend(self.usuarios.get(&p).into_iter().flatten().copied())
+                cola.extend(self.usuarios.get(&p).into_iter().flatten().copied());
             }
         }
         // Kahn sólo sobre los descendientes. Las demás dependencias ya tienen caché válida.
@@ -143,7 +168,7 @@ impl Hoja {
                 .get(&p)
                 .map_or(0, |c| c.deps.intersection(&afectados).count());
             if n == 0 {
-                cola.push(p)
+                cola.push(p);
             }
             pendientes.insert(p, n);
         }
@@ -157,7 +182,7 @@ impl Hoja {
                 let n = pendientes.get_mut(u).unwrap();
                 *n -= 1;
                 if *n == 0 {
-                    cola.push(*u)
+                    cola.push(*u);
                 }
             }
         }

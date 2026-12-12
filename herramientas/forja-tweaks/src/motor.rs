@@ -456,6 +456,10 @@ fn guardar(ruta: &Path, estado: &Respaldo) -> Result<()> {
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "las validaciones y reversiones comparten la secuencia de cambios y respaldos"
+)]
 pub fn cambiar(
     ruta: &Path,
     ids: &[String],

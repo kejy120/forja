@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    ensure, fs, inventario, nombre, Command, Context, Ejecutar, Opciones, Path, Read, Result,
+    Rutas, Write,
+};
 use sha2::{Digest, Sha256};
 use std::{
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -63,7 +66,7 @@ pub fn empaquetar(
         } else if meta.is_file() {
             let f = fs::OpenOptions::new()
                 .read(true)
-                .custom_flags(0o400000)
+                .custom_flags(0o400_000)
                 .open(&ruta)
                 .with_context(|| ruta.display().to_string())?;
             let len = f.metadata()?.len();

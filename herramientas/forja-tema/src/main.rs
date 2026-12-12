@@ -1,3 +1,5 @@
+//! Interfaz para listar y aplicar temas de Forja.
+
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;

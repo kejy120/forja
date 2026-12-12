@@ -1,6 +1,9 @@
-use super::*;
+//! Lectura y guardado de documentos TXT, DOCX y ODT.
+
+use super::{Bloque, Documento, Estilo, Parrafo, Run};
 use roxmltree::Node;
 use std::{
+    fmt::Write as _,
     fs::File,
     io::{Read, Write},
     path::Path,
@@ -8,6 +11,7 @@ use std::{
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const MAX_XML: u64 = 16 * 1024 * 1024;
 const MIME: &str = "application/vnd.oasis.opendocument.text";
 fn extension(p: &Path) -> String {
     p.extension()
@@ -16,17 +20,21 @@ fn extension(p: &Path) -> String {
         .to_ascii_lowercase()
 }
 impl Documento {
+    /// Lee un documento detectando el formato por la extensión.
+    ///
+    /// # Errors
+    ///
+    /// Si la ruta no se puede leer o el documento usa un formato inválido o no compatible.
     pub fn abrir(p: &Path) -> Res<Self> {
         match extension(p).as_str() {
             "txt" => Ok(Self::desde_texto(&std::fs::read_to_string(p)?)),
             "docx" => {
                 let mut z = ZipArchive::new(File::open(p)?)?;
                 let mut xml = String::new();
-                const MAX: u64 = 16 * 1024 * 1024;
                 z.by_name("word/document.xml")?
-                    .take(MAX + 1)
+                    .take(MAX_XML + 1)
                     .read_to_string(&mut xml)?;
-                if xml.len() as u64 > MAX {
+                if xml.len() as u64 > MAX_XML {
                     return Err("document.xml supera 16 MiB".into());
                 }
                 leer(&xml)
@@ -34,6 +42,11 @@ impl Documento {
             _ => Err("Entrada esperada: DOCX o TXT".into()),
         }
     }
+    /// Escribe un documento según la extensión de destino.
+    ///
+    /// # Errors
+    ///
+    /// Si el formato no es compatible o la ruta no se puede escribir sin seguir enlaces.
     pub fn guardar(&self, p: &Path) -> Res<()> {
         let mut f = tempfile::NamedTempFile::new_in(p.parent().unwrap_or(Path::new(".")))?;
         match extension(p).as_str() {
@@ -79,9 +92,9 @@ fn parrafo(n: Node) -> Parrafo {
             .and_then(|v| v.parse().ok())
             .filter(|k| (1..=9).contains(k))
         {
-            p.estilo = Estilo::Encabezado(k)
+            p.estilo = Estilo::Encabezado(k);
         } else if estilo == "ListBullet" || hijos(prop, "numPr").next().is_some() {
-            p.estilo = Estilo::Lista
+            p.estilo = Estilo::Lista;
         }
     }
     for r in n.descendants().filter(|r| r.has_tag_name((W, "r"))) {
@@ -127,7 +140,7 @@ fn leer(xml: &str) -> Res<Documento> {
     let mut bloques = vec![];
     for n in cuerpo.children() {
         if n.has_tag_name((W, "p")) {
-            bloques.push(Bloque::Parrafo(parrafo(n)))
+            bloques.push(Bloque::Parrafo(parrafo(n)));
         } else if n.has_tag_name((W, "tbl")) {
             let filas = hijos(n, "tr")
                 .map(|fila| {
@@ -140,14 +153,14 @@ fn leer(xml: &str) -> Res<Documento> {
                                     texto: "\n".into(),
                                     ..Default::default()
                                 });
-                                p.runs.extend(otro.runs)
+                                p.runs.extend(otro.runs);
                             }
                             p
                         })
                         .collect()
                 })
                 .collect();
-            bloques.push(Bloque::Tabla(filas))
+            bloques.push(Bloque::Tabla(filas));
         }
     }
     Ok(Documento { bloques })
@@ -162,22 +175,23 @@ fn escribir_p(p: &Parrafo) -> String {
     match p.estilo {
         Estilo::Normal => (),
         Estilo::Encabezado(n) => {
-            xml += &format!(r#"<w:pPr><w:pStyle w:val="Heading{n}"/></w:pPr>"#)
+            write!(xml, r#"<w:pPr><w:pStyle w:val="Heading{n}"/></w:pPr>"#)
+                .expect("escribir en String no falla");
         }
         Estilo::Lista => {
-            xml += r#"<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>"#
+            xml += r#"<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>"#;
         }
     }
     for r in &p.runs {
         xml += "<w:r><w:rPr>";
         if r.negrita {
-            xml += "<w:b/>"
+            xml += "<w:b/>";
         }
         if r.cursiva {
-            xml += "<w:i/>"
+            xml += "<w:i/>";
         }
         if r.subrayado {
-            xml += r#"<w:u w:val="single"/>"#
+            xml += r#"<w:u w:val="single"/>"#;
         }
         xml += "</w:rPr><w:t xml:space=\"preserve\">";
         xml += &escapar(&r.texto)
@@ -203,11 +217,11 @@ impl Documento {
                         for p in fila {
                             xml += "<w:tc>";
                             xml += &escribir_p(p);
-                            xml += "</w:tc>"
+                            xml += "</w:tc>";
                         }
-                        xml += "</w:tr>"
+                        xml += "</w:tr>";
                     }
-                    xml += "</w:tbl>"
+                    xml += "</w:tbl>";
                 }
             }
         }
@@ -216,11 +230,12 @@ impl Documento {
             r#"<w:styles xmlns:w="{W}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>"#
         );
         for n in 1..=9 {
-            estilos += &format!(
+            write!(estilos,
                 r#"<w:style w:type="paragraph" w:styleId="Heading{n}"><w:name w:val="heading {n}"/><w:basedOn w:val="Normal"/><w:pPr><w:outlineLvl w:val="{}"/></w:pPr><w:rPr><w:b/><w:sz w:val="{}"/></w:rPr></w:style>"#,
                 n - 1,
                 40 - 2 * n
             )
+            .expect("escribir en String no falla");
         }
         estilos += "</w:styles>";
         let lista = format!(
@@ -247,7 +262,7 @@ impl Documento {
             xml += &escapar(linea)
                 .replace(' ', "<text:s/>")
                 .replace('\t', "<text:tab/>");
-            xml += "</text:p>"
+            xml += "</text:p>";
         }
         xml += "</office:text></office:body></office:document-content>";
         vec![

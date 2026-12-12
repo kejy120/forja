@@ -1,3 +1,5 @@
+//! Editor de terminal y conversor de documentos.
+
 use forja_texto_nucleo::{Bloque, Documento, Estilo, Parrafo};
 use std::{
     error::Error,
@@ -6,7 +8,8 @@ use std::{
     process::ExitCode,
 };
 type Res<T> = Result<T, Box<dyn Error>>;
-const USO: &str = "Uso: forja-texto ver archivo | convertir entrada salida | editar archivo";
+const USO: &str =
+    "Uso: forja-texto ver archivo | convertir entrada salida | editar archivo | archivo";
 fn main() -> ExitCode {
     match ejecutar() {
         Ok(()) => ExitCode::SUCCESS,
@@ -19,11 +22,13 @@ fn main() -> ExitCode {
 fn ejecutar() -> Res<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
-        [c] if c == "--help" => println!("{USO}"),
+        [c] if matches!(c.as_str(), "--help" | "-h") => println!("{USO}"),
         [c, p] if c == "ver" => print!("{}", Documento::abrir(Path::new(p))?.texto()),
         [c, p, q] if c == "convertir" => Documento::abrir(Path::new(p))?.guardar(Path::new(q))?,
         [c, p] if c == "editar" => editar(Path::new(p))?,
-        [p] => editar(Path::new(p))?,
+        [p] if !p.starts_with('-') && !matches!(p.as_str(), "ver" | "convertir" | "editar") => {
+            editar(Path::new(p))?;
+        }
         _ => return Err(USO.into()),
     }
     Ok(())
@@ -95,7 +100,7 @@ fn editar(p: &Path) -> Res<()> {
                 if cmd == ":borrar" {
                     d.bloques.remove(i);
                 } else if let Bloque::Parrafo(p) = &mut d.bloques[i] {
-                    p.runs = Parrafo::nuevo(texto).runs
+                    p.runs = Parrafo::nuevo(texto).runs;
                 } else {
                     println!("No se editan tablas");
                     continue;

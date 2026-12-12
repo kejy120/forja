@@ -12,13 +12,20 @@ impl Orden {
 
 impl fmt::Display for Orden {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let partes: Vec<String> = self.0.iter().map(|a| {
-            if !a.is_empty() && a.bytes().all(|b| b.is_ascii_alphanumeric() || b"_+.-/=:,@".contains(&b)) {
-                a.clone()
-            } else {
-                format!("'{}'", a.replace('\'', "'\\''"))
-            }
-        }).collect();
+        let partes: Vec<String> = self
+            .0
+            .iter()
+            .map(|a| {
+                if !a.is_empty()
+                    && a.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_+.-/=:,@".contains(&b))
+                {
+                    a.clone()
+                } else {
+                    format!("'{}'", a.replace('\'', "'\\''"))
+                }
+            })
+            .collect();
         f.write_str(&partes.join(" "))
     }
 }
@@ -39,12 +46,21 @@ pub struct Real;
 
 impl Entorno for Real {
     fn consultar(&mut self, orden: &Orden) -> Option<String> {
-        let salida = Command::new(&orden.0[0]).args(&orden.0[1..]).env("LC_ALL", "C").output().ok()?;
-        salida.status.success().then(|| String::from_utf8_lossy(&salida.stdout).into_owned())
+        let salida = Command::new(&orden.0[0])
+            .args(&orden.0[1..])
+            .env("LC_ALL", "C")
+            .output()
+            .ok()?;
+        salida
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&salida.stdout).into_owned())
     }
 
     fn ejecutar(&mut self, orden: &Orden) -> Result<()> {
-        let estado = Command::new(&orden.0[0]).args(&orden.0[1..]).status()
+        let estado = Command::new(&orden.0[0])
+            .args(&orden.0[1..])
+            .status()
             .with_context(|| format!("No se pudo ejecutar {orden}"))?;
         if !estado.success() {
             bail!("{orden} falló: {estado}");
@@ -71,10 +87,16 @@ impl Entorno for Real {
             tmp.persist(destino)?;
             return Ok(());
         }
-        let mut hijo = Command::new("sudo").args(["tee", ruta])
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null())
-            .spawn().context("No se pudo ejecutar sudo tee")?;
-        hijo.stdin.take().context("sin stdin")?.write_all(contenido.as_bytes())?;
+        let mut hijo = Command::new("sudo")
+            .args(["tee", ruta])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .context("No se pudo ejecutar sudo tee")?;
+        hijo.stdin
+            .take()
+            .context("sin stdin")?
+            .write_all(contenido.as_bytes())?;
         if !hijo.wait()?.success() {
             bail!("sudo tee {ruta} falló");
         }
@@ -82,17 +104,26 @@ impl Entorno for Real {
     }
 
     fn es_root(&self) -> bool {
-        Command::new("id").arg("-u").output().ok()
-            .is_some_and(|s| String::from_utf8_lossy(&s.stdout).trim() == "0")
+        Command::new("id")
+            .arg("-u")
+            .output()
+            .is_ok_and(|s| String::from_utf8_lossy(&s.stdout).trim() == "0")
     }
 }
 
 pub fn hogar(e: &impl Entorno) -> Result<PathBuf> {
-    e.var("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).context("HOME no está definido")
+    e.var("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .context("HOME no está definido")
 }
 
 pub fn datos(e: &impl Entorno) -> Result<PathBuf> {
-    match e.var("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()) {
+    match e
+        .var("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+    {
         Some(p) => Ok(p),
         None => Ok(hogar(e)?.join(".local/share")),
     }

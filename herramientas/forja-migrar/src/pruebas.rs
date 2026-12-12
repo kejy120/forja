@@ -1,6 +1,7 @@
 use super::*;
 use std::{
     cell::RefCell,
+    fmt::Write as _,
     os::unix::fs::{symlink, MetadataExt, PermissionsExt},
 };
 
@@ -20,6 +21,10 @@ fn archivo(base: &Path, p: &str, datos: &str) {
     fs::create_dir_all(ruta.parent().unwrap()).unwrap();
     fs::write(ruta, datos).unwrap();
 }
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "el doble respeta la firma falible de Ejecutar"
+)]
 fn origen(args: &[&str]) -> Result<String> {
     Ok(match args{
  ["pacman","-Qqen"]=>"vim\nintel-ucode\nnvidia-utils\n",
@@ -96,7 +101,7 @@ fn viaje_multiusuario_y_simulacion() -> Result<()> {
         assert!(lista.contains(esperado), "{lista}");
     }
     for omitido in ["nvidia", "intel-ucode", "fstab", "etc/otro"] {
-        assert!(!lista.contains(omitido))
+        assert!(!lista.contains(omitido));
     }
     for p in [
         "home/ana/.config/forja/tema",
@@ -243,7 +248,7 @@ fn importa_rescate_windows_con_dueño_y_respaldo() -> Result<()> {
         "sistema/fstab",
         "programas.tsv",
     ] {
-        m += &format!("{}  {p}\n", forja_migrar_hash(&dir.join(p)));
+        writeln!(m, "{}  {p}", forja_migrar_hash(&dir.join(p)))?;
     }
     fs::write(dir.join(forja_migrar::MANIFIESTO), m)?;
     let d = raiz(&t.path().join("nuevo"));
@@ -275,10 +280,13 @@ fn importa_rescate_windows_con_dueño_y_respaldo() -> Result<()> {
 }
 fn forja_migrar_hash(p: &Path) -> String {
     use sha2::Digest;
-    sha2::Sha256::digest(fs::read(p).unwrap())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    sha2::Sha256::digest(fs::read(p).unwrap()).iter().fold(
+        String::with_capacity(64),
+        |mut texto, byte| {
+            write!(texto, "{byte:02x}").unwrap();
+            texto
+        },
+    )
 }
 
 #[test]
@@ -288,7 +296,11 @@ fn no_instala_programas_fuera_del_manifiesto() -> Result<()> {
     archivo(&dir, "sistema/fstab", "datos");
     archivo(&dir, "programas.tsv", "arch\tvlc\n");
     let hash = forja_migrar_hash(&dir.join("sistema/fstab"));
-    archivo(&dir, forja_migrar::MANIFIESTO, &format!("{hash}  sistema/fstab\n"));
+    archivo(
+        &dir,
+        forja_migrar::MANIFIESTO,
+        &format!("{hash}  sistema/fstab\n"),
+    );
     let destino = raiz(&t.path().join("nuevo"));
     let run = |_: &[&str]| panic!("Orden basada en un inventario no verificado");
     assert!(restaurar::importar_rescate(&destino, &run, &dir, false).is_err());
@@ -303,7 +315,7 @@ fn cambio_durante_importacion_no_sustituye_el_original() -> Result<()> {
     archivo(&dir, "programas.tsv", "arch\tvlc\n");
     let mut manifiesto = String::new();
     for p in ["home/ana/dato", "programas.tsv"] {
-        manifiesto += &format!("{}  {p}\n", forja_migrar_hash(&dir.join(p)));
+        writeln!(manifiesto, "{}  {p}", forja_migrar_hash(&dir.join(p)))?;
     }
     archivo(&dir, forja_migrar::MANIFIESTO, &manifiesto);
     let destino = raiz(&t.path().join("nuevo"));

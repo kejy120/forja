@@ -28,7 +28,7 @@ pub struct Ajuste {
     pub cambios: &'static [(&'static str, Edicion)],
 }
 
-use Edicion::*;
+use Edicion::{Cmdline, Enlace, Grub, Limine, Nft, Pacman, SystemdBoot, Texto, Ufw, UfwPolitica};
 
 macro_rules! unidad {
     ($objetivo:literal, $nombre:literal) => {

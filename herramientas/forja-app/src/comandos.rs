@@ -64,8 +64,8 @@ impl Ejecutor for Sistema {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             otra => otra.with_context(|| format!("No se pudo ejecutar {orden}"))?,
         };
-        if !salida.status.success()
-            && !(sin_resultados && salida.status.code() == Some(1) && salida.stderr.is_empty())
+        if !(salida.status.success()
+            || sin_resultados && salida.status.code() == Some(1) && salida.stderr.is_empty())
         {
             bail!(
                 "{orden}: {} ({})",

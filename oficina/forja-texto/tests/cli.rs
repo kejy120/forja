@@ -1,3 +1,5 @@
+//! Pruebas de integración de la interfaz pública.
+
 use std::{
     fs,
     io::Write,

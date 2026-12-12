@@ -1,3 +1,5 @@
+//! Pruebas de integración de la interfaz pública.
+
 use forja_calc_nucleo::Libro;
 use std::process::Command;
 #[test]

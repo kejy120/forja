@@ -1,3 +1,5 @@
+//! Detección y rescate verificable de sistemas instalados, sin montar los orígenes en escritura.
+
 //! API de rescate para migrar en el mismo equipo durante la instalación.
 //!
 //! Nunca formatea: el instalador solo puede pedir [`autorizar_formateo`], que exige una copia verificada.
@@ -5,6 +7,7 @@ use anyhow::{bail, ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
+    fmt::Write as _,
     fs,
     io::{Read, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
@@ -12,14 +15,31 @@ use std::{
 };
 
 /// Acceso al sistema real, sustituible en pruebas.
+/// Operaciones de disco sustituibles para detectar y rescatar sin acoplarse al sistema anfitrión.
 pub trait Entorno {
+    /// Ejecuta una consulta y devuelve su salida de texto.
+    ///
+    /// # Errors
+    ///
+    /// Si falla la consulta o la salida no es UTF-8.
     fn ejecutar(&self, args: &[&str]) -> Result<String>;
     /// Monta `dispositivo` en solo lectura y devuelve el punto de montaje.
+    /// Monta temporalmente una partición en solo lectura.
+    ///
+    /// # Errors
+    ///
+    /// Si el dispositivo no puede montarse con las restricciones de rescate.
     fn montar(&self, dispositivo: &str, tipo: &str) -> Result<PathBuf>;
+    /// Libera un montaje establecido para el rescate.
+    ///
+    /// # Errors
+    ///
+    /// Si el sistema no puede desmontar la ruta.
     fn desmontar(&self, punto: &Path) -> Result<()>;
 }
 
 /// Entorno real: `lsblk`, `mount -o ro,nosuid,nodev,noexec` y `umount`.
+/// Implementación respaldada por las herramientas de disco del sistema.
 pub struct Real;
 impl Entorno for Real {
     fn ejecutar(&self, args: &[&str]) -> Result<String> {
@@ -80,34 +100,63 @@ impl Entorno for Real {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Familia del sistema detectado en una partición.
 pub enum Tipo {
-    Linux { distro: String, gestor: String },
-    Windows { usuarios: Vec<String> },
-    HomeLinux { usuarios: Vec<String> },
+    /// Instalación Linux con su distribución y gestor de paquetes.
+    Linux {
+        /// Identificador de la distribución.
+        distro: String,
+        /// Gestor de paquetes detectado.
+        gestor: String,
+    },
+    /// Instalación Windows con cuentas de usuario.
+    Windows {
+        /// Perfiles de usuario encontrados.
+        usuarios: Vec<String>,
+    },
+    /// Partición que solo contiene hogares Linux.
+    HomeLinux {
+        /// Directorios de usuario encontrados.
+        usuarios: Vec<String>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Metadatos de una partición de disco observada durante el inventario.
 pub struct Particion {
+    /// Ruta del dispositivo de bloque.
     pub dispositivo: String,
+    /// UUID del sistema de archivos.
     pub uuid: String,
+    /// Tipo de sistema de archivos.
     pub sistema_archivos: String,
+    /// Tamaño total en bytes.
     pub tamaño: u64,
+    /// Espacio libre en bytes, si se conoce.
     pub libre: Option<u64>,
+    /// Indica si ya estaba montada.
     pub montada: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Sistema instalado y particiones asociadas a sus datos de usuario.
 pub struct Sistema {
+    /// Partición raíz del sistema.
     pub particion: Particion,
+    /// Familia del sistema detectado.
     pub tipo: Tipo,
+    /// Nombre legible del sistema.
     pub nombre: String,
+    /// Partición de hogares independiente, si existe.
     pub home_separado: Option<Particion>,
     /// Bytes de datos de usuario estimados.
     pub datos: u64,
+    /// Usuarios con datos detectados.
     pub usuarios: Vec<String>,
 }
 impl Sistema {
     /// Formato del contrato `detectar --json`.
+    #[must_use]
     pub fn json(&self) -> serde_json::Value {
         serde_json::json!({"dispositivo": self.particion.dispositivo, "uuid": self.particion.uuid, "tipo": if matches!(self.tipo, Tipo::Windows { .. }) { "windows" } else { "linux" },
             "nombre": self.nombre, "fs": self.particion.sistema_archivos, "home_separado": self.home_separado.as_ref().map(|h| &h.dispositivo), "tam_datos_bytes": self.datos, "usuarios": self.usuarios})
@@ -135,10 +184,12 @@ fn home_de(raiz: &Path, todas: &[Particion]) -> Option<Particion> {
     })?;
     todas
         .iter()
-        .find(|p| {
+        .find(|particion| {
             fuente
                 .strip_prefix("UUID=")
-                .map_or(fuente == p.dispositivo, |u| u == p.uuid)
+                .map_or(fuente == particion.dispositivo, |uuid| {
+                    uuid == particion.uuid
+                })
         })
         .cloned()
 }
@@ -255,13 +306,17 @@ fn clasificar(raiz: &Path) -> Option<Tipo> {
         }))
     .then_some(Tipo::HomeLinux { usuarios: us })
 }
-fn con_montaje<T>(e: &dyn Entorno, p: &Particion, f: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
-    let punto = e.montar(&p.dispositivo, &p.sistema_archivos)?;
-    let r = f(&punto);
-    let d = e.desmontar(&punto);
-    let v = r?;
-    d?;
-    Ok(v)
+fn con_montaje<T>(
+    entorno: &dyn Entorno,
+    particion: &Particion,
+    operacion: impl FnOnce(&Path) -> Result<T>,
+) -> Result<T> {
+    let punto = entorno.montar(&particion.dispositivo, &particion.sistema_archivos)?;
+    let resultado = operacion(&punto);
+    let desmontaje = entorno.desmontar(&punto);
+    let valor = resultado?;
+    desmontaje?;
+    Ok(valor)
 }
 fn tamaño(p: &Path) -> u64 {
     let Ok(m) = p.symlink_metadata() else {
@@ -282,6 +337,11 @@ fn tamaño(p: &Path) -> u64 {
 }
 
 /// Busca sistemas Linux y Windows con su /home separado. macOS y particiones sueltas se ignoran.
+/// Detecta instalaciones Linux y Windows con el entorno indicado.
+///
+/// # Errors
+///
+/// Si no puede consultarse o interpretarse el inventario de dispositivos.
 pub fn detectar_en(e: &dyn Entorno) -> Result<Vec<Sistema>> {
     let todas = particiones(e)?;
     let mut v = vec![];
@@ -323,7 +383,7 @@ pub fn detectar_en(e: &dyn Entorno) -> Result<Vec<Sistema>> {
                     home_separado: home,
                     datos,
                     usuarios,
-                })
+                });
             }
             Ok(None) => {}
             Err(err) => eprintln!("Omitido {}: {err:#}", p.dispositivo),
@@ -331,6 +391,11 @@ pub fn detectar_en(e: &dyn Entorno) -> Result<Vec<Sistema>> {
     }
     Ok(v)
 }
+/// Imprime los sistemas detectados, en JSON si se solicita.
+///
+/// # Errors
+///
+/// Si el inventario de dispositivos no se puede consultar o interpretar.
 pub fn detectar(json: bool) -> Result<()> {
     let v = detectar_en(&Real)?;
     if json {
@@ -440,9 +505,13 @@ fn descartar(p: &Path) -> bool {
 /// Paquetes o programas del sistema viejo con su equivalente Linux.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Programas {
+    /// Paquetes de los repositorios de Arch.
     pub arch: BTreeSet<String>,
+    /// Identificadores de Flatpak.
     pub flatpak: BTreeSet<String>,
+    /// Aplicaciones que instalará forja-app.
     pub forja_app: BTreeSet<String>,
+    /// Programas sin equivalente conocido.
     pub sin_equivalente: BTreeSet<String>,
 }
 const EQUIVALENCIAS: &[(&str, &str, &str)] = &[
@@ -518,6 +587,7 @@ const RUIDO: &[&str] = &[
     "Realtek",
     "Dell",
 ];
+/// Clasifica un programa de Windows según los equivalentes conocidos en Forja.
 pub fn traducir_windows(nombre: &str, p: &mut Programas) {
     let bajo = nombre.to_lowercase();
     if RUIDO.iter().any(|r| bajo.contains(&r.to_lowercase()))
@@ -556,7 +626,8 @@ fn programas(raiz: &Path, tipo: &Tipo) -> Programas {
                     "Windows",
                     "Start Menu",
                     "Programs",
-                ].to_vec(),
+                ]
+                .to_vec(),
             )
             .chain(usuarios.iter().map(|u| {
                 vec![
@@ -693,12 +764,26 @@ fn apt(raiz: &Path) -> Vec<String> {
 /// Dónde guardar los datos mientras se instala.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Estrategia {
-    ConservarHome { particion: String },
-    EncogerYCopiar { bytes: u64 },
-    Usb { destino: PathBuf },
+    /// Reutiliza la partición de hogares existente.
+    ConservarHome {
+        /// Dispositivo de la partición de hogares.
+        particion: String,
+    },
+    /// Libera espacio y copia los datos en el mismo disco.
+    EncogerYCopiar {
+        /// Bytes que deben copiarse.
+        bytes: u64,
+    },
+    /// Copia los datos a un dispositivo externo.
+    Usb {
+        /// Punto de montaje del dispositivo externo.
+        destino: PathBuf,
+    },
+    /// Conserva el sistema anterior e instala en otro espacio.
     InstalarAlLado,
 }
 /// Elige en orden: /home separado, espacio liberable, USB y, si nada cabe, instalación paralela.
+#[must_use]
 pub fn planificar(
     sistema: &Sistema,
     home_separado: Option<&Particion>,
@@ -723,33 +808,49 @@ pub fn planificar(
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Archivo del rescate descrito por ruta relativa, tamaño y huella.
 pub struct Entrada {
+    /// Ruta relativa al directorio de rescate.
     pub ruta: PathBuf,
+    /// Huella SHA-256 del contenido.
     pub sha256: [u8; 32],
+    /// Tamaño en bytes.
     pub bytes: u64,
 }
 /// Resultado de un rescate. Solo [`verificar`] lo marca como verificado.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Informe {
+    /// Sistema de origen.
     pub sistema: Tipo,
+    /// Directorio que contiene la copia.
     pub destino: PathBuf,
+    /// Archivos copiados.
     pub entradas: Vec<Entrada>,
+    /// Programas inventariados.
     pub programas: Programas,
+    /// Elementos no copiados y su motivo.
     pub omitidos: Vec<String>,
     origen: String,
     verificado: bool,
 }
 impl Informe {
+    #[must_use]
+    /// Indica si se verificó el contenido copiado.
     pub fn verificado(&self) -> bool {
         self.verificado
     }
+    #[must_use]
+    /// Suma los tamaños de los archivos copiados.
     pub fn bytes(&self) -> u64 {
         self.entradas.iter().map(|e| e.bytes).sum()
     }
 }
 
 fn seguro(base: &Path, rel: &Path) -> Result<PathBuf> {
-    ensure!(!base.ancestors().any(Path::is_symlink), "Enlace en ruta base");
+    ensure!(
+        !base.ancestors().any(Path::is_symlink),
+        "Enlace en ruta base"
+    );
     let mut r = base.to_owned();
     for c in rel.components() {
         ensure!(
@@ -775,12 +876,11 @@ fn copiar_arbol(origen: &Path, destino: &Path, rel: &Path, informe: &mut Informe
     fs::create_dir_all(&dir)?;
     let modo = actual
         .metadata()
-        .map(|m| m.permissions().mode() & 0o777)
-        .unwrap_or(0o700)
+        .map_or(0o700, |m| m.permissions().mode() & 0o777)
         | 0o700;
     fs::set_permissions(&dir, fs::Permissions::from_mode(modo))?;
     let mut lista: Vec<_> = entradas.collect::<std::io::Result<_>>()?;
-    lista.sort_by_key(|e| e.file_name());
+    lista.sort_by_key(std::fs::DirEntry::file_name);
     for e in lista {
         let r = rel.join(e.file_name());
         if descartar(&r) {
@@ -799,7 +899,7 @@ fn copiar_arbol(origen: &Path, destino: &Path, rel: &Path, informe: &mut Informe
         }
         let mut f = match fs::OpenOptions::new()
             .read(true)
-            .custom_flags(0o400000)
+            .custom_flags(0o400_000)
             .open(e.path())
         {
             Ok(f) => f,
@@ -846,8 +946,22 @@ fn hash(p: &Path) -> Result<[u8; 32]> {
     std::io::copy(&mut f, &mut h)?;
     Ok(h.finalize().into())
 }
+fn hex(suma: &[u8; 32]) -> String {
+    suma.iter()
+        .fold(String::with_capacity(64), |mut texto, byte| {
+            write!(texto, "{byte:02x}").expect("escribir en String no falla");
+            texto
+        })
+}
+
+/// Nombre del inventario de hashes dentro del directorio de rescate.
 pub const MANIFIESTO: &str = "MANIFIESTO.sha256";
 /// Relee el destino y comprueba cada SHA-256. Sin esto no se autoriza formatear.
+/// Comprueba los archivos y registra sus huellas en el manifiesto.
+///
+/// # Errors
+///
+/// Si falta un archivo, su hash no coincide o no se puede guardar el manifiesto.
 pub fn verificar(informe: &mut Informe) -> Result<()> {
     informe.verificado = false;
     for e in &informe.entradas {
@@ -859,16 +973,15 @@ pub fn verificar(informe: &mut Informe) -> Result<()> {
     }
     let mut manifiesto = String::new();
     for e in &informe.entradas {
-        let nombre = e.ruta.to_str().context("Nombre no representable en el manifiesto")?;
-        ensure!(!nombre.contains(['\r', '\n']), "Salto de línea en nombre de archivo");
-        manifiesto += &format!(
-            "{}  {}\n",
-            e.sha256
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<String>(),
-            nombre
+        let nombre = e
+            .ruta
+            .to_str()
+            .context("Nombre no representable en el manifiesto")?;
+        ensure!(
+            !nombre.contains(['\r', '\n']),
+            "Salto de línea en nombre de archivo"
         );
+        writeln!(manifiesto, "{}  {nombre}", hex(&e.sha256))?;
     }
     let ruta = seguro(&informe.destino, Path::new(MANIFIESTO))?;
     let mut tmp = tempfile::NamedTempFile::new_in(&informe.destino)?;
@@ -880,14 +993,24 @@ pub fn verificar(informe: &mut Informe) -> Result<()> {
 }
 
 /// Comprueba un directorio rescatado contra su MANIFIESTO.sha256.
+/// Devuelve el número de entradas verificadas en un directorio.
+///
+/// # Errors
+///
+/// Si el manifiesto o algún archivo no es válido o no puede leerse.
 pub fn verificar_directorio(dir: &Path) -> Result<usize> {
     Ok(entradas_verificadas(dir)?.len())
 }
 
 /// Devuelve las entradas comprobadas para no tener que reabrir el manifiesto.
+/// Lee el manifiesto y comprueba el hash de cada archivo antes de devolverlo.
+///
+/// # Errors
+///
+/// Si una ruta no es segura, el manifiesto es inválido o los hashes no coinciden.
 pub fn entradas_verificadas(dir: &Path) -> Result<Vec<Entrada>> {
-    let texto =
-        fs::read_to_string(seguro(dir, Path::new(MANIFIESTO))?).with_context(|| format!("Falta {MANIFIESTO}"))?;
+    let texto = fs::read_to_string(seguro(dir, Path::new(MANIFIESTO))?)
+        .with_context(|| format!("Falta {MANIFIESTO}"))?;
     let mut entradas = Vec::new();
     for l in texto.lines() {
         let (suma, ruta) = l.split_once("  ").context("Manifiesto inválido")?;
@@ -896,12 +1019,13 @@ pub fn entradas_verificadas(dir: &Path) -> Result<Vec<Entrada>> {
         let meta = ruta_local.symlink_metadata()?;
         ensure!(meta.is_file(), "Entrada no regular: {ruta}");
         let sha256 = hash(&ruta_local)?;
-        let calculado: String = sha256
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let calculado = hex(&sha256);
         ensure!(calculado == suma, "Hash distinto en {ruta}");
-        entradas.push(Entrada { ruta: ruta.into(), sha256, bytes: meta.len() });
+        entradas.push(Entrada {
+            ruta: ruta.into(),
+            sha256,
+            bytes: meta.len(),
+        });
     }
     ensure!(!entradas.is_empty(), "Manifiesto vacío");
     Ok(entradas)
@@ -937,6 +1061,15 @@ fn guardar(destino: &Path, nombre: &str, datos: &[u8], informe: &mut Informe) ->
 
 /// Monta `origen` (y su /home separado) en solo lectura, copia y verifica.
 /// Error = abortar: no se ha tocado el disco de origen. Con `simular` solo analiza.
+/// Copia archivos e inventario sin modificar la partición de origen.
+///
+/// # Errors
+///
+/// Si no se reconoce el origen o no se puede copiar o verificar el rescate.
+#[expect(
+    clippy::too_many_lines,
+    reason = "mantiene explícito el orden de validación, copia y comprobación del rescate"
+)]
 pub fn rescatar_en(
     e: &dyn Entorno,
     origen: &str,
@@ -954,7 +1087,10 @@ pub fn rescatar_en(
         "{origen} está montada: desmóntala antes del rescate"
     );
     if !simular {
-        ensure!(!destino.ancestors().any(Path::is_symlink), "Enlace en destino");
+        ensure!(
+            !destino.ancestors().any(Path::is_symlink),
+            "Enlace en destino"
+        );
         fs::create_dir_all(destino)?;
     }
     let destino = if simular {
@@ -975,9 +1111,8 @@ pub fn rescatar_en(
             simular || !destino.starts_with(raiz.canonicalize()?),
             "El destino está dentro del origen"
         );
-        let tipo = match clasificar(raiz) {
-            Some(t @ (Tipo::Linux { .. } | Tipo::Windows { .. })) => t,
-            _ => bail!("{origen} no contiene un sistema Linux o Windows"),
+        let Some(tipo @ (Tipo::Linux { .. } | Tipo::Windows { .. })) = clasificar(raiz) else {
+            bail!("{origen} no contiene un sistema Linux o Windows");
         };
         Ok((
             tipo.clone(),
@@ -1044,7 +1179,7 @@ pub fn rescatar_en(
         ("sin-equivalente", &informe.programas.sin_equivalente),
     ] {
         for n in v {
-            texto += &format!("{k}\t{n}\n");
+            writeln!(texto, "{k}\t{n}")?;
         }
     }
     guardar(&destino, "programas.tsv", texto.as_bytes(), &mut informe)?;
@@ -1064,6 +1199,11 @@ pub fn rescatar_en(
     );
     Ok(informe)
 }
+/// Ejecuta o simula un rescate y muestra el resultado.
+///
+/// # Errors
+///
+/// Si el origen no aparece o el rescate no puede completarse y verificarse.
 pub fn rescatar(origen: &str, destino: &Path, json: bool, simular: bool) -> Result<()> {
     let i = rescatar_en(&Real, origen, destino, simular)?;
     if json {
@@ -1104,15 +1244,24 @@ pub fn rescatar(origen: &str, destino: &Path, json: bool, simular: bool) -> Resu
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct PermisoFormateo {
+    /// Dispositivo autorizado para formatear.
     pub particion: String,
 }
 /// Regla dura: vuelve a comprobar todos los hashes justo antes de formatear.
+/// Valida nuevamente el rescate y confirma que corresponde a la partición pedida.
+///
+/// # Errors
+///
+/// Si la partición no coincide o la verificación falla.
 pub fn autorizar_formateo(informe: &mut Informe, particion: &str) -> Result<PermisoFormateo> {
     ensure!(
         informe.verificado,
         "Copia sin verificar: no se puede formatear"
     );
-    ensure!(particion == informe.origen, "La copia pertenece a otra partición");
+    ensure!(
+        particion == informe.origen,
+        "La copia pertenece a otra partición"
+    );
     if let Err(e) = verificar(informe) {
         informe.verificado = false;
         return Err(e.context("Verificación fallida: no se formatea"));

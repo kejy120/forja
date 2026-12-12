@@ -104,7 +104,7 @@ fn prefiere_pacman_y_guarda_la_instalacion() -> Result<()> {
     assert_eq!(registro.listar()?[0].fuente, Fuente::Pacman);
     quitar(&mut falso, &registro, "mpv", &mut Vec::new())?;
     assert_eq!(falso.ejecutadas[1], "sudo pacman -R -- mpv");
-    assert!(registro.listar()?.is_empty());
+    assert_eq!(registro.listar()?, [] as [Aplicacion; 0]);
     Ok(())
 }
 
@@ -154,7 +154,7 @@ fn rechaza_un_alias_flatpak_ambiguo() {
         ),
     ]);
     assert!(fuentes::resolver(&mut falso, "mpv", Distro::Ubuntu).is_err());
-    assert!(falso.ejecutadas.is_empty());
+    assert_eq!(falso.ejecutadas, [] as [std::string::String; 0]);
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn reutiliza_caja_y_desexporta_antes_de_desinstalar() -> Result<()> {
     assert!(registro.listar()?[0].exportada);
     quitar(&mut falso, &registro, "mpv", &mut Vec::new())?;
     assert_eq!(falso.ejecutadas, [INSTALAR, EXPORTAR, DESEXPORTAR, QUITAR]);
-    assert!(registro.listar()?.is_empty());
+    assert_eq!(registro.listar()?, [] as [Aplicacion; 0]);
     Ok(())
 }
 

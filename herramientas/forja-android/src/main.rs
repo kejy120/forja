@@ -1,7 +1,9 @@
+//! Interfaz de línea de órdenes para gestionar apps Android con Waydroid.
+
 mod android;
-mod sistema;
 #[cfg(test)]
 mod pruebas;
+mod sistema;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -9,7 +11,10 @@ use sistema::{Entorno, Orden, Real};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "forja-android", about = "Apps Android nativas en Forja con Waydroid")]
+#[command(
+    name = "forja-android",
+    about = "Apps Android nativas en Forja con Waydroid"
+)]
 struct Cli {
     /// Muestra las órdenes que modifican el sistema sin ejecutarlas.
     #[arg(long, global = true)]

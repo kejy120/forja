@@ -1,5 +1,11 @@
+//! Pruebas de integración de la interfaz pública.
+
 use forja_calc_nucleo::*;
 #[test]
+#[expect(
+    clippy::many_single_char_names,
+    reason = "las celdas de la matriz de prueba usan coordenadas compactas"
+)]
 fn ida_vuelta() {
     let d = tempfile::tempdir().unwrap();
     for ext in ["xlsx", "csv"] {

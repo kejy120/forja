@@ -1,5 +1,7 @@
-use std::os::unix::fs::OpenOptionsExt;
+//! Agregación de enlaces de red con balanceo, respaldo o MPTCP.
+
 use std::{env, fs, io::Write, net::Ipv4Addr, path::PathBuf, process::Command};
+use std::{fmt::Write as _, os::unix::fs::OpenOptionsExt};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const HELP:&str="forja-red estado | configurar (--todas | INTERFAZ[:PESO]...) [--modo balanceo|respaldo|mptcp] | quitar | sondear\nOpciones: [--raiz DIR] [--simular]";
 struct Host {
@@ -59,7 +61,7 @@ impl Host {
                     .create(true)
                     .append(true)
                     .mode(0o600)
-                    .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                    .custom_flags(i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits())?)
                     .open(log)?,
                 "{line}"
             )?;
@@ -167,7 +169,7 @@ fn select(all: &[Link], names: &[&str], strict: bool) -> Result<Vec<Link>> {
         seen.push(name);
         if let Some(mut l) = all.iter().find(|l| l.name == name).cloned() {
             l.weight = weight;
-            links.push(l)
+            links.push(l);
         } else if strict {
             return Err(format!("Sin ruta IPv4: {name}").into());
         }
@@ -209,10 +211,11 @@ fn plan(mode: &str, links: &[Link]) -> Result<Vec<String>> {
             ));
         }
         if mode == "balanceo" {
-            ecmp.push_str(&format!(
+            write!(
+                ecmp,
                 " nexthop via {} dev {} weight {} onlink",
                 l.gw, l.name, l.weight
-            ));
+            )?;
         } else {
             cmds.push(format!(
                 "ip -4 route add table 30100 default {via} metric {}",
@@ -221,7 +224,7 @@ fn plan(mode: &str, links: &[Link]) -> Result<Vec<String>> {
         }
     }
     if mode == "balanceo" {
-        cmds.push(ecmp)
+        cmds.push(ecmp);
     }
     cmds.push("ip -4 rule add priority 30099 lookup 30100".into());
     Ok(cmds)
@@ -257,7 +260,7 @@ fn reconcile(h: &Host, wanted: Vec<String>) -> Result<()> {
     for cmd in wanted {
         if let Err(err) = h.run(&cmd) {
             if !current.is_empty() {
-                reconcile(h, vec![])?
+                reconcile(h, vec![])?;
             }
             return Err(err);
         }
@@ -306,14 +309,14 @@ fn remove(h: &Host) -> Result<()> {
     for name in [ACTIVE, CFG, TIMER, SERVICE] {
         if h.path(name)?.try_exists()? {
             if h.dry {
-                println!("eliminar {name}")
+                println!("eliminar {name}");
             } else {
-                fs::remove_file(h.path(name)?)?
+                fs::remove_file(h.path(name)?)?;
             }
         }
     }
     if timer {
-        h.run("systemctl daemon-reload")?
+        h.run("systemctl daemon-reload")?;
     }
     Ok(())
 }
@@ -333,7 +336,7 @@ fn execute() -> Result<()> {
                 if dir == std::path::Path::new("/") || !dir.is_dir() {
                     return Err("Raíz de pruebas no válida".into());
                 }
-                h.root = Some(dir)
+                h.root = Some(dir);
             }
             "--simular" => h.dry = true,
             "--modo" if action == "configurar" => mode = Some(args.next().ok_or(HELP)?),
@@ -358,7 +361,7 @@ fn execute() -> Result<()> {
                     l.src,
                     l.gw,
                     if l.up { "activa" } else { "caída" }
-                )
+                );
             }
             return Ok(());
         }
@@ -385,14 +388,14 @@ fn execute() -> Result<()> {
         let config = h.read(CFG)?;
         let mut words = config.split_whitespace();
         mode = Some(words.next().ok_or(HELP)?.into());
-        names = words.map(str::to_owned).collect()
+        names = words.map(str::to_owned).collect();
     }
     let names: Vec<_> = names.iter().map(String::as_str).collect();
     let mode = mode.as_deref().unwrap_or("balanceo");
     let mut links = vec![];
     for l in select(&detect(&h)?, &names, !probing)? {
         if l.up && (!probing || h.dry || healthy(&h, &l)?) {
-            links.push(l)
+            links.push(l);
         }
     }
     if !probing && links.is_empty() {

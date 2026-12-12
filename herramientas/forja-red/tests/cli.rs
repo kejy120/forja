@@ -1,3 +1,5 @@
+//! Pruebas de integración de la interfaz pública.
+
 use std::{
     fs,
     path::PathBuf,
@@ -7,7 +9,7 @@ use std::{
 struct Root(PathBuf);
 impl Drop for Root {
     fn drop(&mut self) {
-        fs::remove_dir_all(&self.0).unwrap()
+        fs::remove_dir_all(&self.0).unwrap();
     }
 }
 impl Root {
@@ -33,7 +35,7 @@ impl Root {
     fn put(&self, name: &str, data: &str) {
         let path = self.0.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, data).unwrap()
+        fs::write(path, data).unwrap();
     }
     fn get(&self, name: &str) -> String {
         fs::read_to_string(self.0.join(name)).unwrap()
@@ -106,7 +108,7 @@ fn sondeo_y_recuperacion() {
     assert!(a.contains("wlan0"));
     r.put("sys/class/net/wlan0/operstate", "down");
     r.run("sondear", true);
-    assert!(r.get("run/forja-red/activo").is_empty());
+    assert_eq!(r.get("run/forja-red/activo"), "");
     r.put("run/forja-red/salud/eth0", "ok");
     r.run("sondear", true);
     assert!(r.get("run/forja-red/activo").contains("eth0"));
@@ -135,7 +137,7 @@ fn la_seleccion_persiste_al_desaparecer_una_ruta() {
     r.run("configurar eth0:4", true);
     r.put("run/forja-red/rutas", routes.lines().nth(1).unwrap());
     r.run("sondear", true);
-    assert!(r.get("run/forja-red/activo").is_empty());
+    assert_eq!(r.get("run/forja-red/activo"), "");
     r.put("run/forja-red/rutas", &routes);
     r.run("sondear", true);
     let restored = r.get("run/forja-red/activo");

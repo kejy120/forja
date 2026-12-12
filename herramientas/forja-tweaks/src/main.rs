@@ -1,3 +1,5 @@
+//! Aplicación y reversión de ajustes del sistema.
+
 mod catalogo;
 mod motor;
 

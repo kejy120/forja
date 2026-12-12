@@ -1,8 +1,11 @@
+//! Editor de terminal y evaluador de hojas de cálculo.
+
 use crossterm::event::{self, Event, KeyCode as K, KeyEventKind, KeyModifiers};
 use forja_calc_nucleo::{direccion, Libro, Valor};
 use ratatui::{prelude::*, widgets::Paragraph};
 use std::{error::Error, path::Path, process::ExitCode};
 type Res<T> = Result<T, Box<dyn Error>>;
+const USO: &str = "Uso: forja-calc archivo.xlsx|archivo.csv\n     forja-calc eval archivo Hoja1!B3";
 fn main() -> ExitCode {
     match ejecutar() {
         Ok(()) => ExitCode::SUCCESS,
@@ -15,6 +18,10 @@ fn main() -> ExitCode {
 fn ejecutar() -> Res<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.as_slice() {
+        [opcion] if matches!(opcion.as_str(), "--help" | "-h") => {
+            println!("{USO}");
+            Ok(())
+        }
         [cmd, p, a] if cmd == "eval" => {
             let l = Libro::abrir(Path::new(p))?;
             let (nombre, celda) = a.rsplit_once('!').ok_or("Use Hoja1!B3")?;
@@ -25,7 +32,7 @@ fn ejecutar() -> Res<()> {
             println!("{v}");
             Ok(())
         }
-        [p] if p != "--help" => {
+        [p] if !p.starts_with('-') && p != "eval" => {
             let p = Path::new(p);
             let mut l = if p.try_exists()? {
                 Libro::abrir(p)?
@@ -37,7 +44,7 @@ fn ejecutar() -> Res<()> {
             ratatui::restore();
             res
         }
-        _ => Err("Uso: forja-calc archivo.xlsx | forja-calc eval archivo.xlsx Hoja1!B3".into()),
+        _ => Err(USO.into()),
     }
 }
 #[derive(Default)]
@@ -51,9 +58,9 @@ struct Vista {
     salir: bool,
 }
 impl Vista {
-    fn dibujar(&self, f: &mut Frame, l: &Libro) {
-        let (nombre, h) = &l.hojas[self.indice];
-        let area = f.area();
+    fn dibujar(&self, marco: &mut Frame, libro: &Libro) {
+        let (nombre, hoja) = &libro.hojas[self.indice];
+        let area = marco.area();
         let [barra, cab, tabla, pie] = Layout::vertical([
             Constraint::Length(1),
             Constraint::Length(1),
@@ -61,18 +68,23 @@ impl Vista {
             Constraint::Length(1),
         ])
         .areas(area);
-        let a = direccion(self.fila, self.col);
-        let s = self.edicion.as_deref().unwrap_or_else(|| h.entrada(&a));
-        let marca = if self.sucio { "*" } else { "" };
+        let celda_activa = direccion(self.fila, self.col);
+        let texto = self
+            .edicion
+            .as_deref()
+            .unwrap_or_else(|| hoja.entrada(&celda_activa));
+        let indicador = if self.sucio { "*" } else { "" };
         let modo = if self.edicion.is_some() {
             "EDITAR"
         } else {
             "fx"
         };
-        f.render_widget(
-            Paragraph::new(format!("{marca}{nombre}!{a}  {modo}  {s}"))
-                .black()
-                .on_cyan(),
+        marco.render_widget(
+            Paragraph::new(format!(
+                "{indicador}{nombre}!{celda_activa}  {modo}  {texto}"
+            ))
+            .black()
+            .on_cyan(),
             barra,
         );
         let filas = u32::from(tabla.height.max(1));
@@ -80,18 +92,18 @@ impl Vista {
         let r0 = self.fila / filas * filas;
         let c0 = self.col / cols * cols;
         for i in 0..tabla.height {
-            let r = r0 + u32::from(i);
-            if r >= 1048576 {
+            let fila = r0 + u32::from(i);
+            if fila >= 1_048_576 {
                 break;
             }
             let y = tabla.y + i;
-            f.render_widget(
-                Paragraph::new(format!("{:>7}", r + 1)).cyan(),
+            marco.render_widget(
+                Paragraph::new(format!("{:>7}", fila + 1)).cyan(),
                 Rect::new(0, y, 8, 1).intersection(tabla),
             );
             for j in 0..cols {
-                let c = c0 + j;
-                if c >= 16384 {
+                let columna = c0 + j;
+                if columna >= 16_384 {
                     break;
                 }
                 let x = 8 + j * 14;
@@ -99,58 +111,60 @@ impl Vista {
                     break;
                 }
                 if i == 0 {
-                    let mut t = direccion(0, c);
-                    t.pop();
-                    f.render_widget(
-                        Paragraph::new(t).cyan(),
+                    let mut encabezado = direccion(0, columna);
+                    encabezado.pop();
+                    marco.render_widget(
+                        Paragraph::new(encabezado).cyan(),
                         Rect::new(x, cab.y, 13, 1).intersection(cab),
                     );
                 }
-                let v = h.valor(&direccion(r, c));
-                let mut celda = Paragraph::new(v.to_string());
-                if (r, c) == (self.fila, self.col) {
-                    celda = celda.black().on_yellow()
-                } else if matches!(v, Valor::Error(_)) {
-                    celda = celda.red()
+                let valor = hoja.valor(&direccion(fila, columna));
+                let mut celda = Paragraph::new(valor.to_string());
+                if (fila, columna) == (self.fila, self.col) {
+                    celda = celda.black().on_yellow();
+                } else if matches!(valor, Valor::Error(_)) {
+                    celda = celda.red();
                 }
-                f.render_widget(celda, Rect::new(x, y, 13, 1).intersection(tabla));
+                marco.render_widget(celda, Rect::new(x, y, 13, 1).intersection(tabla));
             }
         }
-        let texto = if self.estado.is_empty() {
+        let ayuda = if self.estado.is_empty() {
             "Flechas mover · Enter editar/aceptar · Esc cancelar · Tab hoja · Ctrl+S guardar · q salir"
         } else {
             &self.estado
         };
-        f.render_widget(Paragraph::new(texto).cyan(), pie);
+        marco.render_widget(Paragraph::new(ayuda).cyan(), pie);
     }
 }
-fn editar(t: &mut ratatui::DefaultTerminal, p: &Path, l: &mut Libro) -> Res<()> {
-    let mut v = Vista::default();
+fn editar(terminal: &mut ratatui::DefaultTerminal, ruta: &Path, libro: &mut Libro) -> Res<()> {
+    let mut vista = Vista::default();
     loop {
-        t.draw(|f| v.dibujar(f, l))?;
-        let Event::Key(k) = event::read()? else {
+        terminal.draw(|f| vista.dibujar(f, libro))?;
+        let Event::Key(tecla) = event::read()? else {
             continue;
         };
-        if k.kind == KeyEventKind::Release {
+        if tecla.kind == KeyEventKind::Release {
             continue;
         }
-        let a = direccion(v.fila, v.col);
-        v.estado.clear();
-        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
-        let guardar = ctrl && k.code == K::Char('s');
-        let salir = k.code == K::Char('q') || (ctrl && k.code == K::Char('c'));
-        if let Some(s) = &mut v.edicion {
-            match k.code {
-                K::Esc => v.edicion = None,
-                K::Enter | K::Char('s') if guardar || k.code == K::Enter => {
-                    l.hojas[v.indice].1.editar(&a, s)?;
-                    v.sucio = true;
-                    v.edicion = None;
+        let direccion_celda = direccion(vista.fila, vista.col);
+        vista.estado.clear();
+        let ctrl = tecla.modifiers.contains(KeyModifiers::CONTROL);
+        let guardar = ctrl && tecla.code == K::Char('s');
+        let salir = tecla.code == K::Char('q') || (ctrl && tecla.code == K::Char('c'));
+        if let Some(texto) = &mut vista.edicion {
+            match tecla.code {
+                K::Esc => vista.edicion = None,
+                K::Enter | K::Char('s') if guardar || tecla.code == K::Enter => {
+                    libro.hojas[vista.indice]
+                        .1
+                        .editar(&direccion_celda, texto)?;
+                    vista.sucio = true;
+                    vista.edicion = None;
                 }
                 K::Backspace => {
-                    s.pop();
+                    texto.pop();
                 }
-                K::Char(c) if !ctrl => s.push(c),
+                K::Char(caracter) if !ctrl => texto.push(caracter),
                 _ => {}
             }
             if !guardar {
@@ -158,34 +172,37 @@ fn editar(t: &mut ratatui::DefaultTerminal, p: &Path, l: &mut Libro) -> Res<()> 
             }
         }
         if guardar {
-            match l.guardar(p) {
+            match libro.guardar(ruta) {
                 Ok(()) => {
-                    v.sucio = false;
-                    v.estado = "Guardado".into()
+                    vista.sucio = false;
+                    vista.estado = "Guardado".into();
                 }
-                Err(e) => v.estado = e.to_string(),
+                Err(error) => vista.estado = error.to_string(),
             }
         } else if salir {
-            if !v.sucio || v.salir {
+            if !vista.sucio || vista.salir {
                 return Ok(());
             }
-            v.estado = "Cambios sin guardar. Pulsa q otra vez para descartarlos".into();
+            vista.estado = "Cambios sin guardar. Pulsa q otra vez para descartarlos".into();
         } else {
-            match k.code {
-                K::Left => v.col = v.col.saturating_sub(1),
-                K::Right => v.col = (v.col + 1).min(16383),
-                K::Up => v.fila = v.fila.saturating_sub(1),
-                K::Down => v.fila = (v.fila + 1).min(1048575),
-                K::Tab => v.indice = (v.indice + 1) % l.hojas.len(),
-                K::Enter | K::F(2) => v.edicion = Some(l.hojas[v.indice].1.entrada(&a).into()),
-                K::Char(c) if !ctrl => v.edicion = Some(c.to_string()),
+            match tecla.code {
+                K::Left => vista.col = vista.col.saturating_sub(1),
+                K::Right => vista.col = (vista.col + 1).min(16_383),
+                K::Up => vista.fila = vista.fila.saturating_sub(1),
+                K::Down => vista.fila = (vista.fila + 1).min(1_048_575),
+                K::Tab => vista.indice = (vista.indice + 1) % libro.hojas.len(),
+                K::Enter | K::F(2) => {
+                    vista.edicion =
+                        Some(libro.hojas[vista.indice].1.entrada(&direccion_celda).into());
+                }
+                K::Char(caracter) if !ctrl => vista.edicion = Some(caracter.to_string()),
                 K::Delete => {
-                    l.hojas[v.indice].1.editar(&a, "")?;
-                    v.sucio = true
+                    libro.hojas[vista.indice].1.editar(&direccion_celda, "")?;
+                    vista.sucio = true;
                 }
                 _ => {}
             }
         }
-        v.salir = salir;
+        vista.salir = salir;
     }
 }

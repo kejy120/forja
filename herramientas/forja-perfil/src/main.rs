@@ -1,3 +1,5 @@
+//! Gestión simulada de perfiles de paquetes de Forja.
+
 #[path = "../../datos.rs"]
 mod datos;
 use anyhow::{ensure, Context, Result};

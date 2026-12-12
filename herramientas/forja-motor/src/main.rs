@@ -1,3 +1,5 @@
+//! Selección e instalación simulada de motores de escritorio.
+
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use forja_tema::{actual, aplicar, guardar};
@@ -34,7 +36,7 @@ fn main() -> Result<()> {
     match cli.accion {
         Accion::Listar => {
             for nombre in catalogo.keys() {
-                println!("{nombre}")
+                println!("{nombre}");
             }
         }
         Accion::Instalar { motor, .. } => {

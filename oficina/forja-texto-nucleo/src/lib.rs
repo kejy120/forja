@@ -1,23 +1,39 @@
+//! Modelo de documentos con párrafos, tablas y formato de caracteres.
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Tramo de texto con formato de caracteres uniforme.
 pub struct Run {
+    /// Texto visible del tramo.
     pub texto: String,
+    /// Peso tipográfico negrita.
     pub negrita: bool,
+    /// Estilo cursivo.
     pub cursiva: bool,
+    /// Subrayado simple.
     pub subrayado: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Formato de bloque de un párrafo.
 pub enum Estilo {
+    /// Párrafo sin estilo especial.
     #[default]
     Normal,
+    /// Encabezado con nivel de 1 a 9.
     Encabezado(u8),
+    /// Elemento de lista con viñeta.
     Lista,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Párrafo con estilo de bloque y tramos de texto en orden.
 pub struct Parrafo {
+    /// Formato aplicado al bloque.
     pub estilo: Estilo,
+    /// Tramos de texto en orden de lectura.
     pub runs: Vec<Run>,
 }
 impl Parrafo {
+    #[must_use]
+    /// Crea un párrafo normal con un único tramo sin formato.
     pub fn nuevo(texto: &str) -> Self {
         Self {
             runs: vec![Run {
@@ -27,20 +43,29 @@ impl Parrafo {
             ..Self::default()
         }
     }
+    #[must_use]
+    /// Concatena los tramos del párrafo sin formato.
     pub fn texto(&self) -> String {
         self.runs.iter().map(|r| r.texto.as_str()).collect()
     }
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Elemento de nivel superior en el documento.
 pub enum Bloque {
+    /// Párrafo independiente.
     Parrafo(Parrafo),
+    /// Tabla organizada en filas de celdas.
     Tabla(Vec<Vec<Parrafo>>),
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Documento ordenado de párrafos y tablas.
 pub struct Documento {
+    /// Bloques en orden de aparición.
     pub bloques: Vec<Bloque>,
 }
 impl Documento {
+    #[must_use]
+    /// Construye un párrafo por línea, preservando líneas vacías.
     pub fn desde_texto(s: &str) -> Self {
         Self {
             bloques: s
@@ -49,6 +74,8 @@ impl Documento {
                 .collect(),
         }
     }
+    /// Representa el documento como líneas de texto sin formato.
+    #[must_use]
     pub fn texto(&self) -> String {
         let mut lineas = vec![];
         for b in &self.bloques {
@@ -65,7 +92,7 @@ impl Documento {
                                 .map(Parrafo::texto)
                                 .collect::<Vec<_>>()
                                 .join("\t"),
-                        )
+                        );
                     }
                 }
             }
