@@ -51,6 +51,8 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "kernel" => "linux / lts / zen",
             "bootloader" => "systemd-boot (UEFI) / grub / limine",
             "apps_extra" => "Lista TOML de apps para forja-app, p. ej. [\"htop\", \"libreoffice\"]",
+            "migrar_desde" => "Archivo de migración de confianza. Deja vacío para omitir.",
+            "tweaks" => "Lista TOML de IDs de forja-tweaks, p. ej. [\"zram\", \"fstrim\"].",
             "paquetes_extra" | "paquetes_excluir" | "compilar" => {
                 "Lista TOML, p. ej. [\"nano\", \"git\"]"
             }
@@ -141,13 +143,12 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     for (k, v) in campos {
         let valor = match *k {
             "luks" | "red_multiple" => toml::Value::Boolean(v.parse()?),
-            "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra" => {
-                toml::Value::try_from(
-                    toml::from_str::<toml::Table>(&format!("lista = {v}"))?
-                        .remove("lista")
-                        .ok_or("lista inválida")?,
-                )?
-            }
+            "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
+            | "tweaks" => toml::Value::try_from(
+                toml::from_str::<toml::Table>(&format!("lista = {v}"))?
+                    .remove("lista")
+                    .ok_or("lista inválida")?,
+            )?,
             _ => toml::Value::String(v.clone()),
         };
         tabla.insert(k.to_string(), valor);

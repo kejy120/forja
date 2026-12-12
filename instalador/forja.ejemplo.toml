@@ -17,4 +17,6 @@ apps_extra = []
 paquetes_extra = ["nano"]
 paquetes_excluir = []
 compilar = []
+migrar_desde = ""
+tweaks = []
 cflags = "-O2 -pipe"

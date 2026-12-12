@@ -62,6 +62,13 @@ obligatorios del sistema, ni las dependencias que resuelva Pacman.
 El instalador no incluye telemetría ni exige una cuenta de Forja. El sistema
 conserva acceso root local mediante la contraseña configurada al instalar.
 
+`migrar_desde` acepta un archivo exportado por `forja-migrar`. Usa solo copias
+de confianza y conserva el original en otro medio. El instalador comprueba
+que puede leer el archivo antes de particionar, y ejecuta la importación como
+el usuario de destino antes de desmontar el sistema. `tweaks` acepta IDs de
+`forja-tweaks listar`, como `fstrim` o `journald`, y aplica los cambios en el
+destino. Ambos campos son opcionales y están disponibles en la GUI y TUI.
+
 ## Asistente gráfico (Iced)
 
 ```bash

@@ -30,6 +30,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     apps: String::new(),
                     paquetes_extra: "nano".into(),
                     paquetes_excluir: String::new(),
+                    tweaks: String::new(),
                 },
                 Task::none(),
             )
@@ -43,6 +44,7 @@ struct App {
     apps: String,
     paquetes_extra: String,
     paquetes_excluir: String,
+    tweaks: String,
 }
 #[derive(Clone, Debug)]
 enum Mensaje {
@@ -101,6 +103,11 @@ impl App {
                         lista.push(v)
                     }
                 }
+                Importar => g.config.migrar_desde = v,
+                Ajustes => {
+                    g.config.tweaks = lista(&v);
+                    self.tweaks = v;
+                }
                 Resumen => g.confirmacion = v,
             },
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
@@ -148,6 +155,8 @@ impl App {
             "Terminal",
             "Navegador",
             "Perfiles opcionales",
+            "Importar desde otro sistema",
+            "Ajustes opcionales",
             "Revisa la instalación",
         ];
         let mut cuerpo = Column::new().spacing(12).width(Fill);
@@ -166,6 +175,10 @@ impl App {
  .push(checkbox("Activar varias conexiones a la vez", c.red_multiple).on_toggle(Mensaje::RedMultiple))
  .push(text("Aplicaciones extra (separadas por comas; Distrobox como alternativa)"))
  .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
+ Importar=>cuerpo=cuerpo.push(text("Selecciona un archivo exportado de confianza, en un medio distinto al disco que se borrará. Deja vacío para omitir."))
+ .push(text_input("Ruta al archivo de migración", &c.migrar_desde).on_input(Mensaje::Elegir).padding(12)),
+ Ajustes=>cuerpo=cuerpo.push(text("IDs de forja-tweaks separados por comas. Consulta forja-tweaks listar. Deja vacío para omitir."))
+ .push(text_input("p. ej. zram, fstrim", &self.tweaks).on_input(Mensaje::Elegir).padding(12)),
  Resumen=>{
  for (indice, titulo) in titulos.iter().enumerate().take(PASOS.len()-1) {
      cuerpo = cuerpo.push(button(text(format!("Editar: {titulo}"))).on_press(Mensaje::Editar(indice)));

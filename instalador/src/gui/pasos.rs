@@ -11,11 +11,13 @@ pub enum Paso {
     Terminal,
     Navegador,
     Perfiles,
+    Importar,
+    Ajustes,
     Resumen,
 }
 use Paso::*;
-pub const PASOS: [Paso; 9] = [
-    Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Resumen,
+pub const PASOS: [Paso; 11] = [
+    Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Importar, Ajustes, Resumen,
 ];
 pub struct Guia {
     pub catalogo: Catalogo,
@@ -59,7 +61,7 @@ impl Guia {
                 }
             }
             Resumen => return Err("Ya estás en el resumen"),
-            Perfiles => {
+            Perfiles | Ajustes => {
                 self.simular()?;
             }
             _ => self.config.validar()?,

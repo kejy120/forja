@@ -34,7 +34,15 @@ pub struct Config {
     pub paquetes_excluir: Vec<String>,
     #[serde(default)]
     pub compilar: Vec<String>,
+    #[serde(default)]
+    pub migrar_desde: String,
+    #[serde(default)]
+    pub tweaks: Vec<String>,
     pub cflags: String,
+}
+
+fn cita_shell(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
 }
 
 fn paquete(s: &str) -> bool {
@@ -60,10 +68,16 @@ impl Config {
         self.red_multiple
             .then_some("forja-red")
             .into_iter()
-            .chain((!self.apps_extra.is_empty()).then_some("forja-app"))
+            .chain(self.necesita_apps().then_some("forja-app"))
+            .chain((!self.migrar_desde.is_empty()).then_some("forja-migrar"))
+            .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
     }
 
-    // Todo dato interpolado debe pertenecer a una gramática cerrada, sin sintaxis de shell.
+    fn necesita_apps(&self) -> bool {
+        !self.apps_extra.is_empty() || !self.migrar_desde.is_empty()
+    }
+
+    // Los valores interpolados deben pertenecer a una gramática cerrada o pasar por cita_shell.
     pub fn validar(&self) -> Result<(), &'static str> {
         if !disco(&self.disco) {
             return Err("disco: indica un disco completo como /dev/vda o /dev/nvme0n1");
@@ -121,6 +135,12 @@ impl Config {
         {
             return Err("nombre de aplicación extra inválido");
         }
+        if self.migrar_desde.chars().any(char::is_control) {
+            return Err("ruta de migración inválida");
+        }
+        if !self.tweaks.iter().all(|id| paquete(id)) {
+            return Err("identificador de ajuste inválido");
+        }
         if !self.cflags.split(' ').all(|f| {
             matches!(
                 f,
@@ -172,6 +192,9 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     let mut p = Vec::new();
     for herramienta in c.herramientas_opcionales() {
         p.push(format!("command -v {herramienta} >/dev/null || {{ echo 'Falta {herramienta} en el medio live' >&2; exit 1; }}"));
+    }
+    if !c.migrar_desde.is_empty() {
+        p.push(format!("forja_origen=$(realpath -e -- {})\n[[ -f $forja_origen && -r $forja_origen ]] || {{ echo 'No se puede leer el archivo de migración' >&2; exit 1; }}", cita_shell(&c.migrar_desde)));
     }
     p.extend([
         format!("sgdisk --zap-all {d}"),
@@ -240,7 +263,7 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if !c.compilar.is_empty() {
         pkgs.extend(["base-devel", "git"])
     }
-    if !c.apps_extra.is_empty() {
+    if c.necesita_apps() {
         pkgs.extend([
             "distrobox",
             "podman",
@@ -248,6 +271,9 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
             "slirp4netns",
             "fuse-overlayfs",
         ]);
+    }
+    if !c.migrar_desde.is_empty() {
+        pkgs.extend(["zstd", "flatpak"]);
     }
     if c.red_multiple {
         pkgs.extend(["iproute2", "iputils"]);
@@ -357,7 +383,7 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         );
         p.push("arch-chroot /mnt systemctl enable forja-red-inicial.service".into());
     }
-    if !c.apps_extra.is_empty() {
+    if c.necesita_apps() {
         p.push("install -d -m755 /mnt/etc/sudoers.d".into());
         p.push("install -m440 /dev/null /mnt/etc/sudoers.d/10-forja-wheel".into());
         p.push("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-forja-wheel".into());
@@ -365,6 +391,20 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         for app in c.apps_extra.iter().filter(|app| instaladas.insert(*app)) {
             p.push(format!("arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-app instalar {app}"));
         }
+    }
+    if !c.migrar_desde.is_empty() {
+        p.push("install -m600 -- \"$forja_origen\" /mnt/var/tmp/forja-importar.tar.zst".into());
+        p.push(format!(
+            "arch-chroot /mnt chown {u} /var/tmp/forja-importar.tar.zst"
+        ));
+        p.push(format!("if ! arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-migrar importar /var/tmp/forja-importar.tar.zst; then echo 'La migración quedó incompleta. Conserva el archivo original y revisa los errores.' >&2; fi"));
+        p.push("rm -f -- /mnt/var/tmp/forja-importar.tar.zst".into());
+    }
+    if !c.tweaks.is_empty() {
+        p.push(format!(
+            "forja-tweaks aplicar {} --raiz /mnt",
+            c.tweaks.join(",")
+        ));
     }
     p.push("umount -R /mnt".into());
     if c.luks {
@@ -431,6 +471,30 @@ mod tests {
         let tiene = |nombre| paquetes.split_whitespace().any(|p| p == nombre);
         assert!(tiene("linux") && tiene("wget") && tiene("fd"));
         assert!(!tiene("ripgrep") && !tiene("nano"));
+    }
+    #[test]
+    fn migracion_y_ajustes_son_optativos_y_se_ejecutan_en_destino() {
+        let mut c = ejemplo();
+        let limpio = plan(&c).unwrap().join("\n");
+        assert!(!limpio.contains("forja-migrar") && !limpio.contains("forja-tweaks"));
+        c.migrar_desde = "/run/media/copia de O'Neil $(id).tar.zst".into();
+        c.tweaks = vec!["fstrim".into(), "journald".into()];
+        let script = plan(&c).unwrap().join("\n");
+        let mut resto = script.as_str();
+        for orden in [
+            r#"realpath -e -- '/run/media/copia de O'\''Neil $(id).tar.zst'"#,
+            "sgdisk --zap-all",
+            "forja-migrar importar /var/tmp/forja-importar.tar.zst",
+            "forja-tweaks aplicar fstrim,journald --raiz /mnt",
+            "umount -R /mnt",
+        ] {
+            resto = resto
+                .split_once(orden)
+                .unwrap_or_else(|| panic!("falta {orden}"))
+                .1;
+        }
+        c.tweaks = vec!["--raiz".into()];
+        assert_eq!(plan(&c).unwrap_err(), "identificador de ajuste inválido");
     }
     #[test]
     fn opciones_inician_red_en_destino_y_pasan_apps_por_separado() {
