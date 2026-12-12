@@ -40,7 +40,7 @@ impl std::fmt::Display for Orden {
         for arg in &self.argumentos {
             if arg
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_+.-/=:,\\".contains(&b))
+                .all(|b| b.is_ascii_alphanumeric() || b"_+.-/=:,".contains(&b))
             {
                 write!(f, " {arg}")?;
             } else {

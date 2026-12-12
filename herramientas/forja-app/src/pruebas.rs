@@ -240,3 +240,48 @@ fn nombres_no_se_pueden_convertir_en_opciones_rutas_o_acciones_apt() {
     ])
     .is_ok());
 }
+
+#[test]
+fn elige_gestor_y_consulta_de_archivos_por_distribucion() -> Result<()> {
+    for (distro, gestor, instalar, archivos, quitar) in [
+        (
+            Distro::Ubuntu,
+            "apt-get",
+            "install -y -- '?exact-name(foo.bar)'",
+            "dpkg-query -L",
+            "remove -y -- '?exact-name(foo.bar)'",
+        ),
+        (
+            Distro::Debian,
+            "apt-get",
+            "install -y -- '?exact-name(foo.bar)'",
+            "dpkg-query -L",
+            "remove -y -- '?exact-name(foo.bar)'",
+        ),
+        (
+            Distro::Arch,
+            "pacman",
+            "-Syu --needed --noconfirm -- foo.bar",
+            "pacman -Qlq",
+            "-R --noconfirm -- foo.bar",
+        ),
+    ] {
+        let fuente = Fuente::Contenedor { distro };
+        let mut falso = Falso::con([(CAJAS, Some("ID | NAME | STATUS | IMAGE\n"))]);
+        let ordenes = fuente.instalar(&mut falso, "foo.bar")?;
+        let caja = format!("forja-{}", distro.nombre());
+        assert_eq!(
+            ordenes.last().unwrap().to_string(),
+            format!("distrobox enter --name {caja} -- sudo {gestor} {instalar}")
+        );
+        assert_eq!(
+            fuente.consultar_lanzadores("foo.bar").unwrap().to_string(),
+            format!("distrobox enter --no-tty --name {caja} -- {archivos} -- foo.bar")
+        );
+        assert_eq!(
+            fuente.quitar("foo.bar").to_string(),
+            format!("distrobox enter --name {caja} -- sudo {gestor} {quitar}")
+        );
+    }
+    Ok(())
+}
