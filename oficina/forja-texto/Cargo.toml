@@ -1,0 +1,11 @@
+[package]
+name="forja-texto"
+version="0.1.0"
+edition="2021"
+license="GPL-3.0-or-later"
+
+[dependencies]
+forja-texto-nucleo={path="../forja-texto-nucleo"}
+
+[dev-dependencies]
+tempfile="3"

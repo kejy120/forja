@@ -301,6 +301,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "forja-texto"
+version = "0.1.0"
+dependencies = [
+ "forja-texto-nucleo",
+ "tempfile",
+]
+
+[[package]]
 name = "forja-texto-nucleo"
 version = "0.1.0"
 dependencies = [
