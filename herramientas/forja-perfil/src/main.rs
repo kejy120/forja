@@ -1,3 +1,5 @@
+#[path = "../../datos.rs"]
+mod datos;
 use anyhow::{ensure, Context, Result};
 use clap::{Parser, Subcommand};
 use serde::{Deserialize, Serialize};
@@ -73,23 +75,23 @@ struct Estado {
     base: BTreeSet<String>,
 }
 
-type Catalogo = BTreeMap<&'static str, Perfil>;
+type Catalogo = BTreeMap<String, Perfil>;
 fn catalogo() -> Result<Catalogo> {
-    [
-        ("dev", include_str!("../../../perfiles/dev.toml")),
-        (
-            "enterprise",
-            include_str!("../../../perfiles/enterprise.toml"),
-        ),
-        ("gaming", include_str!("../../../perfiles/gaming.toml")),
-        (
-            "seguridad",
-            include_str!("../../../perfiles/seguridad.toml"),
-        ),
-    ]
-    .into_iter()
-    .map(|(n, s)| Ok((n, toml::from_str(s)?)))
-    .collect()
+    let mut perfiles = Catalogo::new();
+    for entrada in fs::read_dir(datos::ruta("perfiles"))? {
+        let ruta = entrada?.path();
+        if ruta.extension().and_then(|e| e.to_str()) != Some("toml") {
+            continue;
+        }
+        let nombre = ruta
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .context("Perfil no UTF-8")?;
+        let perfil = toml::from_str(&fs::read_to_string(&ruta)?)
+            .with_context(|| format!("Perfil inválido: {}", ruta.display()))?;
+        perfiles.insert(nombre.to_owned(), perfil);
+    }
+    Ok(perfiles)
 }
 fn leer(ruta: &Path) -> Result<Estado> {
     match fs::read_to_string(ruta) {

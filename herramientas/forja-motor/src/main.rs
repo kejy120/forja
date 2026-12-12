@@ -24,7 +24,8 @@ enum Accion {
 }
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let catalogo = include_str!("../motores.toml").parse::<toml::Table>()?;
+    let catalogo =
+        std::fs::read_to_string(forja_tema::datos::ruta("motores.toml"))?.parse::<toml::Table>()?;
     let buscar = |nombre: &str| {
         catalogo
             .get(nombre)

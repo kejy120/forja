@@ -1,3 +1,5 @@
+#[path = "../../datos.rs"]
+pub mod datos;
 use anyhow::{ensure, Context, Result};
 use std::{
     fs,
@@ -8,14 +10,7 @@ const ESTADO: &str = ".config/forja/tema";
 fn temas() -> PathBuf {
     std::env::var_os("FORJA_TEMAS")
         .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            let local = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../temas");
-            if local.is_dir() {
-                local
-            } else {
-                PathBuf::from("/usr/share/forja/temas")
-            }
-        })
+        .unwrap_or_else(|| datos::ruta("temas"))
 }
 pub fn listar() -> Result<Vec<String>> {
     let mut nombres = vec![];

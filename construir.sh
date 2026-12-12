@@ -2,6 +2,21 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 
+preparar() {
+    local bin=iso/airootfs/usr/local/bin datos=iso/airootfs/usr/share/forja
+    cargo build --release --locked --manifest-path herramientas/Cargo.toml --target-dir herramientas/target
+    cargo build --release --locked --manifest-path instalador/Cargo.toml --target-dir instalador/target --features gui
+    install -Dm755 -t "$bin" herramientas/target/release/forja-{tema,motor,perfil} \
+        instalador/target/release/forja-install{,-gui}
+    install -Dm644 herramientas/forja-motor/motores.toml "$datos/motores.toml"
+    cp -R temas perfiles "$datos/"
+}
+
+if (( $# == 1 )) && [[ $1 == --solo-preparar ]]; then
+    preparar
+    exit 0
+fi
+
 if (( $# == 0 )); then
     echo 'Se creará o reutilizará forja-build (Distrobox con privilegios de root).'
     echo 'Se actualizará Arch y se instalarán archiso, qemu-full y edk2-ovmf dentro.'
@@ -9,10 +24,11 @@ if (( $# == 0 )); then
     read -r -p '¿Continuar? [s/N] ' respuesta
     [[ $respuesta =~ ^[sS]([iIíÍ])?$ ]] || exit 1
 elif (( $# != 1 )) || [[ $1 != --si ]]; then
-    echo 'Uso: ./construir.sh [--si]' >&2
+    echo 'Uso: ./construir.sh [--si|--solo-preparar]' >&2
     exit 2
 fi
 
+preparar
 box=forja-build
 if ! distrobox list --root --no-color | awk -F'|' -v box="$box" '
     {gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2)}

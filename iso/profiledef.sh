@@ -11,6 +11,13 @@ buildmodes=('iso')
 bootmodes=('bios.syslinux.mbr' 'bios.syslinux.eltorito'
            'uefi-x64.systemd-boot.esp' 'uefi-x64.systemd-boot.eltorito')
 arch='x86_64'
+file_permissions=(
+    ['/usr/local/bin/forja-tema']='0:0:0755'
+    ['/usr/local/bin/forja-motor']='0:0:0755'
+    ['/usr/local/bin/forja-perfil']='0:0:0755'
+    ['/usr/local/bin/forja-install']='0:0:0755'
+    ['/usr/local/bin/forja-install-gui']='0:0:0755'
+)
 pacman_conf='pacman.conf'
 airootfs_image_type='squashfs'
 airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '15' '-b' '1M')

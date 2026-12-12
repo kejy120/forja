@@ -1,6 +1,20 @@
 use std::{fs, process::Command};
 use tempfile::tempdir;
 const BIN: &str = env!("CARGO_BIN_EXE_forja-motor");
+
+#[test]
+fn listar_usa_el_catalogo_de_forja_datos() {
+    let datos = tempdir().unwrap();
+    fs::write(datos.path().join("motores.toml"), "[prueba]\n").unwrap();
+    let salida = Command::new(BIN)
+        .env("FORJA_DATOS", datos.path())
+        .arg("listar")
+        .output()
+        .unwrap();
+    assert!(salida.status.success());
+    assert_eq!(salida.stdout, b"prueba\n");
+}
+
 #[test]
 fn ida_y_vuelta() {
     let d = tempdir().unwrap();
