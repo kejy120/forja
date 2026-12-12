@@ -21,3 +21,36 @@ fn motor() {
     h.editar("A1", "1").unwrap();
     assert_eq!(h.valor("B1").to_string(), "5");
 }
+#[test]
+fn funciones_y_errores() {
+    let mut h = Hoja::default();
+    for (a, v) in [("A1", "4"), ("A2", "hola"), ("A3", "2")] {
+        h.editar(a, v).unwrap();
+    }
+    for (s, esperado) in [
+        ("=MIN(A1:A3)", "2"),
+        ("=MAX(A1:A3)", "4"),
+        ("=COUNT(A1:A3)+CONTAR(A1:A3)", "4"),
+        ("=IF(1,AVERAGE(A1:A3),1/0)", "3"),
+        ("=SUM($A$1:A3)", "6"),
+        ("=1/0", "#DIV/0!"),
+        ("=SUMA (A1:A3)", "6"),
+        ("=CONCATENAR(\"SUMA(;\";A1)", "SUMA(;4"),
+        ("=1+", "#VALOR!"),
+    ] {
+        h.editar("B1", s).unwrap();
+        assert_eq!(h.valor("B1").to_string(), esperado, "{s}");
+    }
+}
+#[test]
+fn quitar_dependencia() {
+    let mut h = Hoja::default();
+    h.editar("A1", "=A1").unwrap();
+    assert_eq!(h.valor("A1"), Valor::Error("#CICLO!"));
+    h.editar("A1", "=Z1").unwrap();
+    h.editar("A1", "=AA1+1").unwrap();
+    assert_eq!(h.editar("Z1", "2").unwrap(), 1);
+    assert_eq!(h.editar("AA1", "4").unwrap(), 2);
+    assert_eq!(h.valor("A1"), Valor::Numero(5.));
+    assert_eq!(direccion(1048575, 16383), "XFD1048576");
+}

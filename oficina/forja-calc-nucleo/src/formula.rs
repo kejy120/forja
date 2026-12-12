@@ -111,7 +111,16 @@ pub(super) fn excel(s: &str) -> String {
     let mut out = String::new();
     let mut texto = false;
     let mut palabra = String::new();
-    for ch in s.chars().chain(['\0']) {
+    let mut chars = s.chars().chain(['\0']).peekable();
+    while let Some(ch) = chars.next() {
+        if !texto && ch.is_whitespace() && !palabra.is_empty() {
+            while chars.peek().is_some_and(|c| c.is_whitespace()) {
+                chars.next();
+            }
+            if chars.peek() == Some(&'(') {
+                continue;
+            }
+        }
         if !texto && (ch.is_ascii_alphanumeric() || ch == '_') {
             palabra.push(ch);
             continue;
