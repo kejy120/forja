@@ -723,7 +723,7 @@ mod tests {
         }
     }
     #[test]
-    fn bios_y_uefi() {
+    fn grub_usa_efi_en_uefi_y_bios_sin_esp_en_bios() {
         let mut c = ejemplo();
         c.bootloader = "grub".into();
         let e = plan(&c).unwrap().join("\n");

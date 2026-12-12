@@ -43,3 +43,10 @@ Seguridad sin regresión tras estas rondas: `cargo audit` y `cargo deny --locked
 * Dependencias actualizadas (iced 0.14, ratatui 0.30, crossterm 0.29): `cargo audit` pasa de nueve avisos a uno. `cargo deny check` con todas las features pasa avisos, prohibiciones, licencias y fuentes.
 * RUSTSEC-2026-0192 (`ttf-parser` 0.25.1, vía iced y cosmic-text/fontdb/ab_glyph), resuelto por aceptación justificada: no hay versión parcheada. No es explotable aquí porque el instalador solo analiza Fira Sans embebida y las fuentes del sistema de la ISO. Ninguna ruta acepta archivos de fuente del usuario. Ignorado en `instalador/deny.toml` con revisión el 2027-03-12.
 * Pruebas: once pasos de la GUI, borrado condicionado a rescate y flujo simulado de extremo a extremo con el binario real, sin discos.
+
+### Instalador por ronda
+
+| Ronda | Seguridad | Funcionalidad | Estilo | Evidencia |
+|---|---:|---:|---:|---|
+| 0 | 60/100 | 80/100 | 60/100 | Nueve avisos de `cargo audit`, licencias sin política, `forja-migrar` por PATH. Sin pruebas de pasos GUI ni del binario. Clippy pedantic con unos 60 avisos. |
+| 1 | 100/100 | 100/100 | 100/100 | `cargo audit` y `cargo deny check` (todas las features) limpios con la excepción justificada. Ruta absoluta y entorno limpio para `forja-migrar`, PATH no fiable rechazado, `reutilizar_home` con nosuid,nodev, borrado solo tras rescate verificado. 35 pruebas: once pasos GUI, rescate obligatorio, simulación del binario sin escrituras, `--help`, argumentos inválidos y confirmación omitida. `cargo fmt --check`, Clippy pedantic `-D warnings`, `git diff --check`, errores en español, `# Errors` en la API pública. `pruebas/verificar.sh` salida 0. |
