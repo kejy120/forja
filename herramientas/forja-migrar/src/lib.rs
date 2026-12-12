@@ -736,6 +736,7 @@ pub struct Informe {
     pub entradas: Vec<Entrada>,
     pub programas: Programas,
     pub omitidos: Vec<String>,
+    origen: String,
     verificado: bool,
 }
 impl Informe {
@@ -858,13 +859,15 @@ pub fn verificar(informe: &mut Informe) -> Result<()> {
     }
     let mut manifiesto = String::new();
     for e in &informe.entradas {
+        let nombre = e.ruta.to_str().context("Nombre no representable en el manifiesto")?;
+        ensure!(!nombre.contains(['\r', '\n']), "Salto de línea en nombre de archivo");
         manifiesto += &format!(
             "{}  {}\n",
             e.sha256
                 .iter()
                 .map(|b| format!("{b:02x}"))
                 .collect::<String>(),
-            e.ruta.display()
+            nombre
         );
     }
     let ruta = seguro(&informe.destino, Path::new(MANIFIESTO))?;
@@ -878,21 +881,30 @@ pub fn verificar(informe: &mut Informe) -> Result<()> {
 
 /// Comprueba un directorio rescatado contra su MANIFIESTO.sha256.
 pub fn verificar_directorio(dir: &Path) -> Result<usize> {
+    Ok(entradas_verificadas(dir)?.len())
+}
+
+/// Devuelve las entradas comprobadas para no tener que reabrir el manifiesto.
+pub fn entradas_verificadas(dir: &Path) -> Result<Vec<Entrada>> {
     let texto =
         fs::read_to_string(seguro(dir, Path::new(MANIFIESTO))?).with_context(|| format!("Falta {MANIFIESTO}"))?;
-    let mut n = 0;
+    let mut entradas = Vec::new();
     for l in texto.lines() {
         let (suma, ruta) = l.split_once("  ").context("Manifiesto inválido")?;
         ensure!(suma.len() == 64, "Hash inválido");
-        let calculado: String = hash(&seguro(dir, Path::new(ruta))?)?
+        let ruta_local = seguro(dir, Path::new(ruta))?;
+        let meta = ruta_local.symlink_metadata()?;
+        ensure!(meta.is_file(), "Entrada no regular: {ruta}");
+        let sha256 = hash(&ruta_local)?;
+        let calculado: String = sha256
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect();
         ensure!(calculado == suma, "Hash distinto en {ruta}");
-        n += 1;
+        entradas.push(Entrada { ruta: ruta.into(), sha256, bytes: meta.len() });
     }
-    ensure!(n > 0, "Manifiesto vacío");
-    Ok(n)
+    ensure!(!entradas.is_empty(), "Manifiesto vacío");
+    Ok(entradas)
 }
 fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe) -> Result<()> {
     for (o, d) in rutas_datos(raiz, tipo) {
@@ -956,6 +968,7 @@ pub fn rescatar_en(
             "El destino {} debe estar vacío",
             destino.display()
         );
+        fs::set_permissions(&destino, fs::Permissions::from_mode(0o700))?;
     }
     let (tipo, programas, home, nombre) = con_montaje(e, &p, |raiz| {
         ensure!(
@@ -975,6 +988,7 @@ pub fn rescatar_en(
     })?;
     let mut informe = Informe {
         sistema: tipo.clone(),
+        origen: p.dispositivo.clone(),
         destino: destino.clone(),
         entradas: vec![],
         programas,
@@ -1088,6 +1102,7 @@ pub fn rescatar(origen: &str, destino: &Path, json: bool, simular: bool) -> Resu
 
 /// Prueba de que una copia verificada existe. Solo se obtiene con [`autorizar_formateo`].
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct PermisoFormateo {
     pub particion: String,
 }
@@ -1097,6 +1112,7 @@ pub fn autorizar_formateo(informe: &mut Informe, particion: &str) -> Result<Perm
         informe.verificado,
         "Copia sin verificar: no se puede formatear"
     );
+    ensure!(particion == informe.origen, "La copia pertenece a otra partición");
     if let Err(e) = verificar(informe) {
         informe.verificado = false;
         return Err(e.context("Verificación fallida: no se formatea"));

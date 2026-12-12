@@ -381,15 +381,14 @@ fn destino_rescate(r: &Rutas, p: &Path) -> Result<Option<(PathBuf, PathBuf)>> {
     })
 }
 pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) -> Result<()> {
-    let n = forja_migrar::verificar_directorio(dir)?;
-    println!("{n} archivos verificados");
-    let manifiesto = fs::read_to_string(dir.join(forja_migrar::MANIFIESTO))?;
+    let entradas = forja_migrar::entradas_verificadas(dir)?;
+    println!("{} archivos verificados", entradas.len());
     let mut omitidos = vec![];
     let mut plan = vec![];
-    for l in manifiesto.lines() {
-        let rel = Path::new(l.split_once("  ").context("Manifiesto inválido")?.1);
+    for entrada in &entradas {
+        let rel = entrada.ruta.as_path();
         match destino_rescate(r, rel)? {
-            Some((dst, h)) => plan.push((rel.to_owned(), dst, h)),
+            Some((dst, h)) => plan.push((entrada, dst, h)),
             None => omitidos.push(rel.display().to_string()),
         }
     }
@@ -403,7 +402,16 @@ pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) ->
             }
         }
     };
-    let programas = fs::read_to_string(dir.join("programas.tsv")).unwrap_or_default();
+    let inventario = Path::new("programas.tsv");
+    let archivo = seguro(dir, inventario)?;
+    let programas = if let Some(e) = entradas.iter().find(|e| e.ruta == inventario) {
+        let texto = fs::read_to_string(archivo)?;
+        ensure!(Sha256::digest(texto.as_bytes())[..] == e.sha256, "Inventario modificado");
+        texto
+    } else {
+        ensure!(!archivo.try_exists()?, "Inventario sin verificar");
+        String::new()
+    };
     for l in programas.lines() {
         let Some((k, v)) = l.split_once('\t') else {
             continue;
@@ -419,7 +427,7 @@ pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) ->
             _ => omitidos.push(format!("Sin equivalente: {v}")),
         }
     }
-    for (rel, dst, hogar) in plan {
+    for (entrada, dst, hogar) in plan {
         println!("Restaurar {}", dst.display());
         if simular {
             continue;
@@ -439,7 +447,13 @@ pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) ->
         for f in faltan {
             permisos(&f, &meta, 0o700)?;
         }
-        let src = dir.join(&rel);
+        let src = seguro(dir, &entrada.ruta)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(carpeta)?;
+        std::io::copy(&mut fs::File::open(&src)?, &mut tmp)?;
+        tmp.as_file().sync_all()?;
+        let mut hash = Sha256::new();
+        std::io::copy(&mut tmp.reopen()?, &mut hash)?;
+        ensure!(hash.finalize()[..] == entrada.sha256, "Origen modificado durante la importación");
         let modo = fs::metadata(&src)?.permissions().mode() & 0o777;
         if dst.symlink_metadata().is_ok() {
             let previo = dst.with_file_name(format!(
@@ -453,9 +467,6 @@ pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) ->
                 continue;
             }
         }
-        let mut tmp = tempfile::NamedTempFile::new_in(carpeta)?;
-        std::io::copy(&mut fs::File::open(&src)?, &mut tmp)?;
-        tmp.as_file().sync_all()?;
         permisos(tmp.path(), &meta, modo)?;
         tmp.persist_noclobber(&dst)?;
     }

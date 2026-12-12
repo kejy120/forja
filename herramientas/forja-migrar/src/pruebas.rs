@@ -280,3 +280,39 @@ fn forja_migrar_hash(p: &Path) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
+
+#[test]
+fn no_instala_programas_fuera_del_manifiesto() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let dir = t.path().join("rescate");
+    archivo(&dir, "sistema/fstab", "datos");
+    archivo(&dir, "programas.tsv", "arch\tvlc\n");
+    let hash = forja_migrar_hash(&dir.join("sistema/fstab"));
+    archivo(&dir, forja_migrar::MANIFIESTO, &format!("{hash}  sistema/fstab\n"));
+    let destino = raiz(&t.path().join("nuevo"));
+    let run = |_: &[&str]| panic!("Orden basada en un inventario no verificado");
+    assert!(restaurar::importar_rescate(&destino, &run, &dir, false).is_err());
+    Ok(())
+}
+
+#[test]
+fn cambio_durante_importacion_no_sustituye_el_original() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let dir = t.path().join("rescate");
+    archivo(&dir, "home/ana/dato", "verificado");
+    archivo(&dir, "programas.tsv", "arch\tvlc\n");
+    let mut manifiesto = String::new();
+    for p in ["home/ana/dato", "programas.tsv"] {
+        manifiesto += &format!("{}  {p}\n", forja_migrar_hash(&dir.join(p)));
+    }
+    archivo(&dir, forja_migrar::MANIFIESTO, &manifiesto);
+    let destino = raiz(&t.path().join("nuevo"));
+    archivo(&destino.hogar, "dato", "original");
+    let run = |_: &[&str]| {
+        archivo(&dir, "home/ana/dato", "cambiado");
+        Ok(String::new())
+    };
+    assert!(restaurar::importar_rescate(&destino, &run, &dir, false).is_err());
+    assert_eq!(fs::read_to_string(destino.hogar.join("dato"))?, "original");
+    Ok(())
+}

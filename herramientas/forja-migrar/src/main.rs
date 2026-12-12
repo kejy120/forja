@@ -189,6 +189,7 @@ fn etc(p: &Path) -> bool {
         )
 }
 fn seguro(base: &Path, p: &Path) -> Result<PathBuf> {
+    ensure!(!base.ancestors().any(Path::is_symlink), "Enlace en ruta base");
     let mut ruta = base.to_owned();
     for c in p.components() {
         ensure!(matches!(c, Component::Normal(_)), "Ruta inválida");

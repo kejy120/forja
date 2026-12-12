@@ -140,6 +140,7 @@ fn rescata_linux_verifica_y_bloquea_formateo_si_cambia() -> Result<()> {
         .unwrap_err()
         .to_string()
         .contains("vacío"));
+    assert!(autorizar_formateo(&mut i, "/dev/sda1").is_err());
     assert!(autorizar_formateo(&mut i, "/dev/sda2").is_ok());
     fs::write(dst.join("home/ana/.bashrc"), "corrupto")?;
     assert!(verificar_directorio(&dst).is_err());
@@ -242,5 +243,22 @@ fn no_rescata_archivos_externos_por_enlaces() -> Result<()> {
     let dst = t.path().join("rescate");
     assert!(rescatar_en(&e, "/dev/sda2", &dst, false).is_err());
     assert!(!dst.join("sistema/locale.gen").exists());
+    Ok(())
+}
+
+#[test]
+fn rescate_privado_rechaza_enlaces_y_nombres_ambiguos() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let e = entorno(t.path());
+    let dst = t.path().join("real");
+    fs::create_dir(&dst)?;
+    let enlace = t.path().join("enlace");
+    std::os::unix::fs::symlink(&dst, &enlace)?;
+    assert!(rescatar_en(&e, "/dev/sda2", &enlace, false).is_err());
+    assert!(fs::read_dir(&dst)?.next().is_none());
+    fs::write(e.discos["/dev/sda3"].join("ana/dos\nlíneas"), "x")?;
+    assert!(rescatar_en(&e, "/dev/sda2", &dst, false).is_err());
+    assert_eq!(fs::metadata(&dst)?.permissions().mode() & 0o777, 0o700);
+    assert!(!dst.join(MANIFIESTO).exists());
     Ok(())
 }
