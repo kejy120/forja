@@ -118,10 +118,10 @@ pub fn preparar(e: &mut impl Entorno, google_play: bool) -> Result<()> {
     if !ya {
         match e.leer("/proc/cpuinfo").as_deref().and_then(traduccion_para) {
             None => eprintln!("CPU desconocida: se omite la traducción ARM"),
-            Some(lib) if existe(e, "waydroid-extras") => {
+            Some(lib) => {
+                asegurar_extras(e)?;
                 e.ejecutar(&priv_orden(e, &["waydroid-extras", "install", lib]))?;
             }
-            Some(lib) => eprintln!("Aviso: falta waydroid-extras (waydroid_script), instala {lib} a mano"),
         }
     }
 
@@ -133,6 +133,32 @@ pub fn preparar(e: &mut impl Entorno, google_play: bool) -> Result<()> {
     }
     println!("Android listo ({objetivo}).");
     Ok(())
+}
+
+pub const SCRIPT_DIR: &str = "/opt/forja/waydroid_script";
+pub const ENVOLTORIO: &str = "/usr/local/bin/waydroid-extras";
+
+/// Garantiza el comando waydroid-extras: AUR si hay ayudante, si no clon con venv.
+pub fn asegurar_extras(e: &mut impl Entorno) -> Result<()> {
+    if existe(e, "waydroid-extras") {
+        return Ok(());
+    }
+    if let Some(aur) = ["paru", "yay"].into_iter().find(|a| existe(e, a)) {
+        return e.ejecutar(&Orden::de(&[aur, "-S", "--needed", "--noconfirm", "waydroid-script-git"]));
+    }
+    if e.leer(&format!("{SCRIPT_DIR}/main.py")).is_none() {
+        e.ejecutar(&priv_orden(e, &["git", "clone", "--depth", "1",
+            "https://github.com/casualsnek/waydroid_script", SCRIPT_DIR]))?;
+    }
+    let venv = format!("{SCRIPT_DIR}/venv");
+    if e.leer(&format!("{venv}/bin/python3")).is_none() {
+        e.ejecutar(&priv_orden(e, &["python3", "-m", "venv", &venv]))?;
+        e.ejecutar(&priv_orden(e, &[&format!("{venv}/bin/pip"), "install", "-r",
+            &format!("{SCRIPT_DIR}/requirements.txt")]))?;
+    }
+    e.escribir_sistema(ENVOLTORIO, &format!(
+        "#!/bin/sh\ncd {SCRIPT_DIR} && exec {venv}/bin/python3 main.py \"$@\"\n"))?;
+    e.ejecutar(&priv_orden(e, &["chmod", "755", ENVOLTORIO]))
 }
 
 pub fn registrar_mime(e: &mut impl Entorno) -> Result<()> {

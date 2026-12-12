@@ -167,3 +167,22 @@ fn abrir_wayland_o_cage() {
     assert_eq!(x.hechas, ["cage -- waydroid show-full-ui"]);
     assert!(abrir(&mut Doble::default(), None).is_err());
 }
+
+#[test]
+fn extras_por_aur_o_por_clon() {
+    let mut d = Doble { root: true, programas: vec!["yay"], ..Default::default() };
+    asegurar_extras(&mut d).unwrap();
+    assert_eq!(d.hechas, ["yay -S --needed --noconfirm waydroid-script-git"]);
+
+    let mut c = Doble { root: true, ..Default::default() };
+    asegurar_extras(&mut c).unwrap();
+    let h = c.hechas.join("\n");
+    assert!(h.contains("git clone --depth 1 https://github.com/casualsnek/waydroid_script /opt/forja/waydroid_script"));
+    assert!(h.contains("python3 -m venv /opt/forja/waydroid_script/venv"));
+    assert!(h.contains("escribir /usr/local/bin/waydroid-extras"));
+    assert!(c.archivos[ENVOLTORIO].contains("venv/bin/python3 main.py"));
+
+    let mut ya = Doble { root: true, programas: vec!["waydroid-extras"], ..Default::default() };
+    asegurar_extras(&mut ya).unwrap();
+    assert!(ya.hechas.is_empty());
+}
