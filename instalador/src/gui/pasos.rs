@@ -19,6 +19,7 @@ use Paso::*;
 pub const PASOS: [Paso; 11] = [
     Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Importar, Ajustes, Resumen,
 ];
+#[derive(Clone)]
 pub struct Guia {
     pub catalogo: Catalogo,
     pub discos: Vec<Disco>,

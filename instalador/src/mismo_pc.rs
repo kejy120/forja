@@ -60,8 +60,7 @@ pub fn parsear(json: &str) -> Result<Vec<Detectado>, String> {
 
 /// Ejecuta `forja-migrar detectar --json` sin confundir un fallo con una lista vacía.
 pub fn detectar() -> Result<Vec<Detectado>, String> {
-    let salida = std::process::Command::new("forja-migrar")
-        .args(["detectar", "--json"])
+    let salida = comando_detectar()
         .output()
         .map_err(|e| format!("No se pudo iniciar forja-migrar: {e}"))?;
     if !salida.status.success() {
@@ -71,6 +70,15 @@ pub fn detectar() -> Result<Vec<Detectado>, String> {
         ));
     }
     parsear(&String::from_utf8_lossy(&salida.stdout))
+}
+
+fn comando_detectar() -> std::process::Command {
+    let mut comando = std::process::Command::new("/usr/local/bin/forja-migrar");
+    comando
+        .env_clear()
+        .env("PATH", "/usr/bin")
+        .args(["detectar", "--json"]);
+    comando
 }
 
 /// Rellena la configuración desde el sistema elegido, sin que el usuario teclee particiones.
@@ -294,6 +302,17 @@ mod pruebas {
         assert_eq!(v[0].home_separado.as_deref(), Some("/dev/vda3"));
         assert!(v[1].etiqueta().contains("Windows"));
         assert!(parsear("{").is_err());
+    }
+
+    #[test]
+    fn el_detector_ignora_el_path_del_usuario() {
+        let mut comando = comando_detectar();
+        comando.env("PATH", "/ruta/no-confiable");
+        assert_eq!(comando.get_program(), "/usr/local/bin/forja-migrar");
+        assert_eq!(
+            comando.get_args().collect::<Vec<_>>(),
+            ["detectar", "--json"]
+        );
     }
 
     #[test]

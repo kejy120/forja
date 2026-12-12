@@ -8,12 +8,12 @@ use std::{
 pub const RECOMENDADO: &str = "rust-moderno";
 pub type Perfiles = BTreeMap<String, Perfil>;
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Perfil {
     pub paquetes: Vec<Paquete>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Paquete {
     pub nombre: String,
     pub origen: String,

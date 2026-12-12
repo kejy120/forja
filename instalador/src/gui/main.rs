@@ -18,24 +18,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         guia.config.firmware = "bios".into();
         guia.config.bootloader = "grub".into()
     }
-    iced::application("Forja · Instalación guiada", App::actualizar, App::vista)
-        .theme(|_| Theme::Dark)
-        .window_size((880., 680.))
-        .run_with(move || {
-            (
-                App {
-                    guia,
-                    aviso: String::new(),
-                    bloqueado: false,
-                    apps: String::new(),
-                    paquetes_extra: "nano".into(),
-                    paquetes_excluir: String::new(),
-                    tweaks: String::new(),
-                    sistemas: mismo_pc::detectar(),
-                },
-                Task::none(),
-            )
-        })?;
+    let sistemas = mismo_pc::detectar();
+    iced::application(
+        move || App::nueva(guia.clone(), sistemas.clone()),
+        App::actualizar,
+        App::vista,
+    )
+    .title("Forja · Instalación guiada")
+    .theme(|_: &App| Theme::Dark)
+    .window_size((880., 680.))
+    .run()?;
     Ok(())
 }
 struct App {
@@ -47,6 +39,15 @@ struct App {
     paquetes_excluir: String,
     tweaks: String,
     sistemas: Result<Vec<mismo_pc::Detectado>, String>,
+}
+
+fn color_hex(texto: &str) -> Option<Color> {
+    let hex = texto.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let [_, r, g, b] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+    Some(Color::from_rgb8(r, g, b))
 }
 #[derive(Clone, Debug)]
 enum Mensaje {
@@ -69,6 +70,18 @@ enum Mensaje {
     Fin(Result<(), String>),
 }
 impl App {
+    fn nueva(guia: Guia, sistemas: Result<Vec<mismo_pc::Detectado>, String>) -> Self {
+        Self {
+            guia,
+            aviso: String::new(),
+            bloqueado: false,
+            apps: String::new(),
+            paquetes_extra: "nano".into(),
+            paquetes_excluir: String::new(),
+            tweaks: String::new(),
+            sistemas,
+        }
+    }
     fn actualizar(&mut self, m: Mensaje) -> Task<Mensaje> {
         if let Mensaje::Fin(resultado) = m {
             self.aviso = resultado
@@ -190,16 +203,16 @@ impl App {
  Disco=>{cuerpo=cuerpo.push(text("Verifica modelo y tamaño. Solo se muestran discos sin montar y con escritura. El resumen indica qué se modificará."));if g.discos.is_empty(){cuerpo=cuerpo.push(text("No hay destinos disponibles."))}for(i,d)in g.discos.iter().enumerate(){cuerpo=cuerpo.push(opcion(&d.path,&c.disco,&format!("{}   {}   {}",d.path,d.model.as_deref().unwrap_or(""),d.size),i==0));}},
  Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Si reutilizas /home, usa el mismo nombre de usuario del sistema anterior.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
  Motor=>{cuerpo=cuerpo.push(opcion("ninguno",&c.motor,"Sin escritorio",false)); for (k,m) in &g.catalogo.motores{cuerpo=cuerpo.push(opcion(k,&c.motor,&format!("{k} · {}",m.sesion),k=="sway"));}},
- Tema=>{cuerpo=cuerpo.push(opcion("ninguno",&c.tema,"Sin tema",false)); for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=Color::parse(hex){muestras=muestras.push(container(iced::widget::Space::new(21,25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);}},
+ Tema=>{cuerpo=cuerpo.push(opcion("ninguno",&c.tema,"Sin tema",false)); for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=color_hex(hex){muestras=muestras.push(container(iced::widget::Space::new().width(21).height(25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);}},
  Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: rust-moderno. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."))
  .push(button("Sin perfiles").on_press(Mensaje::SinPerfiles))
  .push(text("Paquetes por nombre, separados por comas"))
  .push(text_input("Añadir paquetes", &self.paquetes_extra).on_input(Mensaje::PaquetesExtra).padding(12))
  .push(text_input("Excluir paquetes de los perfiles y extras", &self.paquetes_excluir).on_input(Mensaje::PaquetesExcluir).padding(12));
- for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count()),c.perfiles.contains(k)).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));} cuerpo = cuerpo
- .push(checkbox("Activar varias conexiones a la vez", c.red_multiple).on_toggle(Mensaje::RedMultiple))
- .push(checkbox("Apps Android (APK) como apps nativas", c.prepara_android()).on_toggle(Mensaje::Android))
- .push(checkbox("Incluir Google Play", c.android_google_play).on_toggle(Mensaje::GooglePlay))
+ for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(c.perfiles.contains(k)).label(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count())).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));} cuerpo = cuerpo
+ .push(checkbox(c.red_multiple).label("Activar varias conexiones a la vez").on_toggle(Mensaje::RedMultiple))
+ .push(checkbox(c.prepara_android()).label("Apps Android (APK) como apps nativas").on_toggle(Mensaje::Android))
+ .push(checkbox(c.android_google_play).label("Incluir Google Play").on_toggle(Mensaje::GooglePlay))
  .push(text("Aplicaciones extra (separadas por comas; Distrobox como alternativa)"))
  .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
  Importar=>cuerpo=cuerpo.push(text("Selecciona un archivo exportado de confianza, en un medio distinto al disco que se borrará. Deja vacío para omitir."))
@@ -250,7 +263,7 @@ impl App {
         container(
             column![
                 text(format!("FORJA    /    {} de {}", g.indice + 1, PASOS.len())).size(15),
-                progress_bar(0.0..=PASOS.len() as f32, (g.indice + 1) as f32).height(4),
+                progress_bar(0.0..=PASOS.len() as f32, (g.indice + 1) as f32).girth(4),
                 text(titulos[g.indice]).size(32),
                 scrollable(cuerpo).height(Fill),
                 text(&self.aviso),
@@ -291,4 +304,111 @@ fn opcion(
         })
         .on_press(Mensaje::Elegir(valor.into()))
         .into()
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::path::Path;
+
+    fn app() -> App {
+        let catalogo = Catalogo::leer(&Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap();
+        let discos = catalogo::analizar(br#"{"blockdevices":[{"path":"/dev/vda","size":"50G","ro":false,"type":"disk","mountpoints":[null]}]}"#).unwrap();
+        let sistemas = mismo_pc::parsear(
+            r#"[{"dispositivo":"/dev/vda2","uuid":"abc1","tipo":"linux","nombre":"Forja anterior","home_separado":"/dev/vda3","usuarios":["ana"]}]"#,
+        );
+        App::nueva(Guia::nueva(catalogo, discos), sistemas)
+    }
+
+    fn elegir(app: &mut App, paso: pasos::Paso, valor: &str) {
+        assert_eq!(app.guia.paso(), paso);
+        drop(app.vista());
+        drop(app.actualizar(Mensaje::Elegir(valor.into())));
+    }
+
+    fn siguiente(app: &mut App) {
+        drop(app.actualizar(Mensaje::Siguiente));
+        assert!(app.aviso.is_empty(), "{}", app.aviso);
+    }
+
+    #[test]
+    fn cada_paso_guarda_su_opcion_y_el_resumen_no_instala_sin_confirmar() {
+        let mut app = app();
+        elegir(&mut app, Idioma, "en_US.UTF-8");
+        siguiente(&mut app);
+        elegir(&mut app, Disco, "/dev/no-existe");
+        drop(app.actualizar(Mensaje::Siguiente));
+        assert_eq!(app.guia.paso(), Disco);
+        assert!(!app.aviso.is_empty());
+        elegir(&mut app, Disco, "/dev/vda");
+        siguiente(&mut app);
+        elegir(&mut app, Usuario, "ana");
+        siguiente(&mut app);
+        elegir(&mut app, Motor, "ninguno");
+        siguiente(&mut app);
+        elegir(&mut app, Tema, "ninguno");
+        siguiente(&mut app);
+        elegir(&mut app, Terminal, "--interactivo");
+        drop(app.actualizar(Mensaje::Siguiente));
+        assert_eq!(app.guia.paso(), Terminal);
+        elegir(&mut app, Terminal, "ninguno");
+        siguiente(&mut app);
+        elegir(&mut app, Navegador, "chromium");
+        siguiente(&mut app);
+        elegir(&mut app, Perfiles, "seguridad");
+        drop(app.actualizar(Mensaje::SinPerfiles));
+        drop(app.actualizar(Mensaje::RedMultiple(true)));
+        drop(app.actualizar(Mensaje::Android(true)));
+        drop(app.actualizar(Mensaje::GooglePlay(true)));
+        drop(app.actualizar(Mensaje::Apps("htop, , ripgrep".into())));
+        drop(app.actualizar(Mensaje::PaquetesExtra("curl, jq".into())));
+        drop(app.actualizar(Mensaje::PaquetesExcluir("nano".into())));
+        siguiente(&mut app);
+        elegir(&mut app, Importar, "/media/copias/exportacion.tar.zst");
+        drop(app.actualizar(Mensaje::MismoPc(0, "reutilizar_home")));
+        siguiente(&mut app);
+        elegir(&mut app, Ajustes, "zram, fstrim");
+        siguiente(&mut app);
+        elegir(&mut app, Resumen, "/dev/sdb");
+        drop(app.actualizar(Mensaje::Ejecutar));
+        assert!(!app.bloqueado);
+        let c = app.guia.respuestas().unwrap();
+        assert_eq!(
+            (c.locale.as_str(), c.disco.as_str(), c.usuario.as_str()),
+            ("en_US.UTF-8", "/dev/vda", "ana")
+        );
+        assert_eq!(
+            (c.motor.as_str(), c.tema.as_str(), c.terminal.as_str()),
+            ("ninguno", "ninguno", "ninguno")
+        );
+        assert!(c.perfiles.is_empty());
+        assert!(c.red_multiple && c.android && c.android_google_play);
+        assert_eq!(c.apps_extra, ["htop", "ripgrep"]);
+        assert_eq!(c.paquetes_extra, ["chromium", "curl", "jq"]);
+        assert_eq!(c.paquetes_excluir, ["nano"]);
+        assert_eq!(c.home_existente, "/dev/vda3");
+        assert_eq!(c.migrar_desde, "/media/copias/exportacion.tar.zst");
+        assert_eq!(c.tweaks, ["zram", "fstrim"]);
+        elegir(&mut app, Resumen, "/dev/vda");
+        assert!(app.guia.confirmado());
+        drop(app.actualizar(Mensaje::Atras));
+        siguiente(&mut app);
+        assert!(!app.guia.confirmado());
+    }
+
+    #[test]
+    fn el_borrado_requiere_destino_de_rescate_y_se_puede_quitar_la_seleccion() {
+        let mut app = app();
+        app.guia.editar(8);
+        drop(app.actualizar(Mensaje::MismoPc(0, "borrar")));
+        drop(app.actualizar(Mensaje::Siguiente));
+        assert_eq!(app.guia.paso(), Importar);
+        assert!(app.aviso.contains("rescate necesita origen y destino"));
+        drop(app.actualizar(Mensaje::RescateDestino("/media/usb/copia".into())));
+        assert_eq!(app.guia.config.rescatar_destino, "/media/usb/copia");
+        drop(app.actualizar(Mensaje::SinMigracion));
+        assert!(app.guia.config.rescatar_destino.is_empty());
+        assert!(app.guia.config.sistema_previo.is_empty());
+        siguiente(&mut app);
+    }
 }

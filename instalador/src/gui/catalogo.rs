@@ -1,17 +1,17 @@
 use serde::Deserialize;
 use std::{collections::BTreeMap, fs, path::Path, process::Command};
 type Resultado<T> = Result<T, Box<dyn std::error::Error>>;
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Motor {
     pub paquetes: Vec<String>,
     pub sesion: String,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Tema {
     pub paleta: BTreeMap<String, String>,
 }
 use forja_install::perfiles::{self, Perfiles};
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Catalogo {
     pub motores: BTreeMap<String, Motor>,
     pub temas: BTreeMap<String, Tema>,
@@ -52,7 +52,7 @@ impl Catalogo {
 struct Inventario {
     blockdevices: Vec<Disco>,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Disco {
     pub path: String,
     pub model: Option<String>,

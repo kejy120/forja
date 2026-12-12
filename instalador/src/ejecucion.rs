@@ -2,12 +2,38 @@ use crate::{mismo_pc, plan, Config};
 use forja_migrar::{autorizar_formateo, detectar_en, rescatar_en, Real};
 use serde::Deserialize;
 use std::{
-    fs,
+    env, fs,
     io::{self, IsTerminal},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     process::Command,
 };
 type Resultado<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn path_de_confianza(path: &std::ffi::OsStr) -> Resultado<()> {
+    let mut contiene_usr_bin = false;
+    for dir in env::split_paths(path) {
+        if !matches!(
+            dir.to_str(),
+            Some(
+                "/usr/local/bin" | "/usr/local/sbin" | "/usr/bin" | "/usr/sbin" | "/bin" | "/sbin"
+            )
+        ) {
+            return Err("PATH contiene un directorio no confiable. Ejecuta con PATH=/usr/local/bin:/usr/bin".into());
+        }
+        contiene_usr_bin |= dir == Path::new("/usr/bin");
+        let meta = fs::metadata(dir)?;
+        if !meta.is_dir() || meta.uid() != 0 || meta.mode() & 0o022 != 0 {
+            return Err(
+                "PATH contiene un directorio que puede modificar un usuario sin privilegios".into(),
+            );
+        }
+    }
+    if !contiene_usr_bin {
+        return Err("PATH no incluye /usr/bin".into());
+    }
+    Ok(())
+}
 
 #[derive(Deserialize)]
 struct Inventario {
@@ -265,6 +291,7 @@ pub fn ejecutar_confirmado(c: &Config, confirmacion: &str) -> Resultado<()> {
     }
     let script = plan(c)?.join("\n");
     comprobar_destino(c)?;
+    path_de_confianza(&env::var_os("PATH").ok_or("PATH no está definido")?)?;
     let rescate = preparar(c)?;
     comprobar_destino(c)?;
     let status = Command::new("/usr/bin/bash")
@@ -284,6 +311,19 @@ pub fn ejecutar_confirmado(c: &Config, confirmacion: &str) -> Resultado<()> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn el_path_privilegiado_rechaza_directorios_del_usuario() {
+        for path in [
+            "/tmp:/usr/bin",
+            ":/usr/bin",
+            "/usr/bin:.",
+            "/usr/bin:/home/ana/bin",
+        ] {
+            assert!(path_de_confianza(std::ffi::OsStr::new(path)).is_err());
+        }
+        assert!(path_de_confianza(std::ffi::OsStr::new("/usr/bin")).is_ok());
+    }
 
     #[test]
     fn el_guion_no_alcanza_el_borrado_sin_verificacion() {

@@ -3,15 +3,19 @@ default-run = "forja-install"
 name = "forja-install"
 version = "0.1.0"
 edition = "2021"
+publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
-ratatui = "0.29"
-crossterm = "0.28"
-iced = { version = "0.13", default-features = false, features = ["tiny-skia", "fira-sans"], optional = true }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
+crossterm = "0.29"
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "fira-sans", "thread-pool", "x11", "wayland"], optional = true }
 serde_json = "1"
 forja-migrar = { path = "../herramientas/forja-migrar" }
+
+[dev-dependencies]
+tempfile = "3"
 
 [features]
 gui = ["dep:iced"]
