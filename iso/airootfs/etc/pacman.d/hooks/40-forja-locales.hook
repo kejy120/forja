@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Install
+Type = Package
+Target = glibc
+
+[Action]
+Description = Generando locales de Forja
+When = PostTransaction
+Exec = /usr/bin/locale-gen

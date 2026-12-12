@@ -1,0 +1,12 @@
+base
+linux
+linux-firmware-intel
+linux-firmware-amdgpu
+linux-firmware-realtek
+mkinitcpio
+mkinitcpio-archiso
+nano
+networkmanager
+sudo
+syslinux
+systemd
