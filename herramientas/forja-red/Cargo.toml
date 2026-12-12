@@ -3,3 +3,7 @@ name = "forja-red"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+
+[dependencies]
+tempfile.workspace = true
+rustix = { version = "1", features = ["fs"] }

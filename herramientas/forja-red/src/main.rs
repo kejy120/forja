@@ -1,3 +1,4 @@
+use std::os::unix::fs::OpenOptionsExt;
 use std::{env, fs, io::Write, net::Ipv4Addr, path::PathBuf, process::Command};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const HELP:&str="forja-red estado | configurar (--todas | INTERFAZ[:PESO]...) [--modo balanceo|respaldo|mptcp] | quitar | sondear\nOpciones: [--raiz DIR] [--simular]";
@@ -6,25 +7,33 @@ struct Host {
     dry: bool,
 }
 impl Host {
-    fn path(&self, name: &str) -> PathBuf {
-        self.root
-            .clone()
-            .unwrap_or_else(|| PathBuf::from("/"))
-            .join(name)
+    fn path(&self, name: &str) -> Result<PathBuf> {
+        let mut path = self.root.clone().unwrap_or_else(|| PathBuf::from("/"));
+        for part in std::path::Path::new(name).components() {
+            let std::path::Component::Normal(part) = part else {
+                return Err("Ruta de red no válida".into());
+            };
+            path.push(part);
+            // En el sistema real las interfaces de sysfs son enlaces del núcleo.
+            if (self.root.is_some() || !name.starts_with("sys/")) && path.is_symlink() {
+                return Err(format!("Enlace no permitido: {}", path.display()).into());
+            }
+        }
+        Ok(path)
     }
     fn read(&self, name: &str) -> Result<String> {
-        Ok(fs::read_to_string(self.path(name))?)
+        Ok(fs::read_to_string(self.path(name)?)?)
     }
     fn write(&self, name: &str, data: &str) -> Result<()> {
         if self.dry {
             println!("escribir {name}: {data}");
             return Ok(());
         }
-        let path = self.path(name);
+        let path = self.path(name)?;
         fs::create_dir_all(path.parent().unwrap())?;
-        let tmp = path.with_extension("nuevo");
-        fs::write(&tmp, data)?;
-        fs::rename(tmp, path)?;
+        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
+        tmp.write_all(data.as_bytes())?;
+        tmp.persist(path)?;
         Ok(())
     }
     fn query(&self, fixture: &str, args: &str) -> Result<String> {
@@ -43,10 +52,15 @@ impl Host {
             return Ok(());
         }
         if self.root.is_some() {
-            let log = self.path("run/forja-red/acciones");
+            let log = self.path("run/forja-red/acciones")?;
             fs::create_dir_all(log.parent().unwrap())?;
             writeln!(
-                fs::OpenOptions::new().create(true).append(true).open(log)?,
+                fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .mode(0o600)
+                    .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+                    .open(log)?,
                 "{line}"
             )?;
             return Ok(());
@@ -227,7 +241,7 @@ fn undo(cmd: &str) -> Result<String> {
     Ok(cmd.replacen(" add ", " del ", 1))
 }
 fn reconcile(h: &Host, wanted: Vec<String>) -> Result<()> {
-    let mut current = if h.path(ACTIVE).try_exists()? {
+    let mut current = if h.path(ACTIVE)?.try_exists()? {
         h.read(ACTIVE)?.lines().map(str::to_owned).collect()
     } else {
         Vec::new()
@@ -284,17 +298,17 @@ fn healthy(h: &Host, l: &Link) -> Result<bool> {
     Ok(false)
 }
 fn remove(h: &Host) -> Result<()> {
-    let timer = h.path(TIMER).try_exists()?;
+    let timer = h.path(TIMER)?.try_exists()?;
     if timer {
         h.run("systemctl disable --now forja-red.timer")?;
     }
     reconcile(h, vec![])?;
     for name in [ACTIVE, CFG, TIMER, SERVICE] {
-        if h.path(name).try_exists()? {
+        if h.path(name)?.try_exists()? {
             if h.dry {
                 println!("eliminar {name}")
             } else {
-                fs::remove_file(h.path(name))?
+                fs::remove_file(h.path(name)?)?
             }
         }
     }
@@ -354,14 +368,14 @@ fn execute() -> Result<()> {
     let _lock = if h.dry {
         None
     } else {
-        let dir = h.path("run/forja-red");
+        let dir = h.path("run/forja-red")?;
         fs::create_dir_all(&dir)?;
         let lock = fs::File::open(dir)?;
         lock.try_lock()?;
         Some(lock)
     };
     if action == "quitar" {
-        if !h.path(CFG).try_exists()? {
+        if !h.path(CFG)?.try_exists()? {
             return reconcile(&h, vec![]);
         }
         return remove(&h);
@@ -385,8 +399,8 @@ fn execute() -> Result<()> {
         return Err("Sin enlaces activos con ruta IPv4".into());
     }
     let cmds = plan(mode, &links)?;
-    let first = !h.path(CFG).try_exists()?;
-    if first && (h.path(SERVICE).try_exists()? || h.path(TIMER).try_exists()?) {
+    let first = !h.path(CFG)?.try_exists()?;
+    if first && (h.path(SERVICE)?.try_exists()? || h.path(TIMER)?.try_exists()?) {
         return Err("Ya existen unidades forja-red sin configuración propia".into());
     }
     reconcile(&h, cmds)?;

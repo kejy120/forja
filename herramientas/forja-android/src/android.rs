@@ -30,7 +30,7 @@ fn priv_orden(e: &impl Entorno, partes: &[&str]) -> Orden {
 }
 
 fn existe(e: &mut impl Entorno, programa: &str) -> bool {
-    e.consultar(&Orden::de(&["sh", "-c", &format!("command -v {programa}")])).is_some()
+    e.consultar(&Orden::de(&["sh", "-c", "command -v \"$1\"", "sh", programa])).is_some()
 }
 
 pub fn traduccion_para(cpuinfo: &str) -> Option<&'static str> {
@@ -82,9 +82,10 @@ pub fn preparar(e: &mut impl Entorno, google_play: bool) -> Result<()> {
         orden.extend_from_slice(PAQUETES);
         let pacman = priv_orden(e, &orden);
         if e.ejecutar(&pacman).is_err() {
+            if e.es_root() { bail!("Falló pacman: no se ejecutan ayudantes de AUR como root"); }
             let aur = ["paru", "yay"].into_iter().find(|a| existe(e, a))
                 .context("waydroid no está en los repositorios y no hay paru ni yay")?;
-            let mut v = vec![aur, "-S", "--needed", "--noconfirm"];
+            let mut v = vec![aur, "-S", "--needed"];
             v.extend_from_slice(PAQUETES);
             e.ejecutar(&Orden::de(&v))?;
         }
@@ -135,30 +136,17 @@ pub fn preparar(e: &mut impl Entorno, google_play: bool) -> Result<()> {
     Ok(())
 }
 
-pub const SCRIPT_DIR: &str = "/opt/forja/waydroid_script";
-pub const ENVOLTORIO: &str = "/usr/local/bin/waydroid-extras";
-
-/// Garantiza el comando waydroid-extras: AUR si hay ayudante, si no clon con venv.
+/// No ejecuta código de un repositorio flotante con privilegios del sistema.
 pub fn asegurar_extras(e: &mut impl Entorno) -> Result<()> {
     if existe(e, "waydroid-extras") {
         return Ok(());
     }
-    if let Some(aur) = ["paru", "yay"].into_iter().find(|a| existe(e, a)) {
-        return e.ejecutar(&Orden::de(&[aur, "-S", "--needed", "--noconfirm", "waydroid-script-git"]));
+    if !e.es_root() {
+        if let Some(aur) = ["paru", "yay"].into_iter().find(|a| existe(e, a)) {
+            return e.ejecutar(&Orden::de(&[aur, "-S", "--needed", "waydroid-script-git"]));
+        }
     }
-    if e.leer(&format!("{SCRIPT_DIR}/main.py")).is_none() {
-        e.ejecutar(&priv_orden(e, &["git", "clone", "--depth", "1",
-            "https://github.com/casualsnek/waydroid_script", SCRIPT_DIR]))?;
-    }
-    let venv = format!("{SCRIPT_DIR}/venv");
-    if e.leer(&format!("{venv}/bin/python3")).is_none() {
-        e.ejecutar(&priv_orden(e, &["python3", "-m", "venv", &venv]))?;
-        e.ejecutar(&priv_orden(e, &[&format!("{venv}/bin/pip"), "install", "-r",
-            &format!("{SCRIPT_DIR}/requirements.txt")]))?;
-    }
-    e.escribir_sistema(ENVOLTORIO, &format!(
-        "#!/bin/sh\ncd {SCRIPT_DIR} && exec {venv}/bin/python3 main.py \"$@\"\n"))?;
-    e.ejecutar(&priv_orden(e, &["chmod", "755", ENVOLTORIO]))
+    bail!("Instala waydroid-extras desde una fuente de confianza para activar la traducción ARM")
 }
 
 pub fn registrar_mime(e: &mut impl Entorno) -> Result<()> {
@@ -191,8 +179,9 @@ fn escribir_si_cambia(ruta: &Path, contenido: &str) -> Result<()> {
     }
     let dir = ruta.parent().context("ruta sin padre")?;
     fs::create_dir_all(dir)?;
-    let tmp = tempfile::NamedTempFile::new_in(dir)?;
-    fs::write(tmp.path(), contenido)?;
+    use std::io::Write;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    tmp.write_all(contenido.as_bytes())?;
     tmp.persist(ruta)?;
     Ok(())
 }
@@ -257,6 +246,16 @@ fn badging(e: &mut impl Entorno, apk: &str) -> (Option<String>, Option<String>, 
     (pkg, nombre, icono)
 }
 
+fn validar_paquete(pkg: &str) -> Result<()> {
+    if !pkg.split('.').all(|parte| {
+        parte.starts_with(|c: char| c.is_ascii_alphabetic())
+            && parte.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    }) {
+        bail!("Identificador de paquete Android inválido");
+    }
+    Ok(())
+}
+
 pub fn instalar(e: &mut impl Entorno, archivo: &Path) -> Result<String> {
     let archivo = fs::canonicalize(archivo).with_context(|| format!("No existe {}", archivo.display()))?;
     let ext = archivo.extension().and_then(|x| x.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -267,7 +266,7 @@ pub fn instalar(e: &mut impl Entorno, archivo: &Path) -> Result<String> {
         "xapk" | "apks" => {
             e.ejecutar(&Orden::de(&["unzip", "-qo", &ruta, "*.apk", "-d", &tmp.path().to_string_lossy()]))?;
             let mut v: Vec<String> = fs::read_dir(tmp.path())?.filter_map(|d| d.ok())
-                .map(|d| d.path()).filter(|p| p.extension().is_some_and(|x| x == "apk"))
+                .map(|d| d.path()).filter(|p| p.extension().is_some_and(|x| x == "apk") && p.symlink_metadata().is_ok_and(|m| m.is_file()))
                 .map(|p| p.to_string_lossy().into_owned()).collect();
             v.sort_by_key(|p| (!p.contains("base"), p.clone()));
             if v.is_empty() {
@@ -279,7 +278,9 @@ pub fn instalar(e: &mut impl Entorno, archivo: &Path) -> Result<String> {
     };
     let (pkg_aapt, nombre_aapt, icono_apk) = badging(e, &apks[0]);
 
-    let destino = format!("{}:5555", ip_waydroid(e)?);
+    if let Some(pkg) = &pkg_aapt { validar_paquete(pkg)?; }
+    let ip: std::net::Ipv4Addr = ip_waydroid(e)?.parse()?;
+    let destino = format!("{ip}:5555");
     let _ = e.consultar(&Orden::de(&["adb", "connect", &destino]));
     let antes = paquetes_android(e, &destino);
     let mut orden = vec!["adb", "-s", &destino, "install-multiple", "-r"];
@@ -293,10 +294,12 @@ pub fn instalar(e: &mut impl Entorno, archivo: &Path) -> Result<String> {
         None => paquetes_android(e, &destino).into_iter().find(|p| !antes.contains(p))
             .context("No se pudo averiguar el paquete instalado")?,
     };
+    validar_paquete(&pkg)?;
     let nombre = nombre_aapt.unwrap_or_else(|| {
         archivo.file_stem().map_or(pkg.clone(), |s| s.to_string_lossy().into_owned())
     });
 
+    let nombre = nombre.replace(char::is_control, " ");
     let base = datos(e)?;
     let icono_dir = base.join("icons/hicolor/192x192/apps");
     let icono = format!("forja-android-{pkg}");
@@ -305,7 +308,10 @@ pub fn instalar(e: &mut impl Entorno, archivo: &Path) -> Result<String> {
         e.ejecutar(&Orden::de(&["unzip", "-qoj", &apks[0], &dentro, "-d", &dir.to_string_lossy()]))?;
         let png = dir.join(Path::new(&dentro).file_name().context("icono sin nombre")?);
         fs::create_dir_all(&icono_dir)?;
-        fs::copy(&png, icono_dir.join(format!("{icono}.png")))?;
+        if !png.symlink_metadata()?.is_file() { bail!("Icono no regular"); }
+        let mut tmp = tempfile::NamedTempFile::new_in(&icono_dir)?;
+        std::io::copy(&mut fs::File::open(png)?, &mut tmp)?;
+        tmp.persist(icono_dir.join(format!("{icono}.png")))?;
         icono.clone()
     } else {
         let propio = base.join(format!("waydroid/data/icons/{pkg}.png"));
@@ -325,6 +331,7 @@ Categories=X-Android;\nStartupWMClass={pkg}\n"
 }
 
 pub fn quitar(e: &mut impl Entorno, pkg: &str) -> Result<()> {
+    validar_paquete(pkg)?;
     let mut r = cargar(e)?;
     if r.apps.remove(pkg).is_none() {
         bail!("{pkg} no fue instalada con forja-android");
@@ -363,6 +370,7 @@ fn compartir_descargas(e: &mut impl Entorno) {
 }
 
 pub fn abrir(e: &mut impl Entorno, pkg: Option<&str>) -> Result<()> {
+    if let Some(p) = pkg { validar_paquete(p)?; }
     compartir_descargas(e);
     let mut app = vec!["waydroid"];
     match pkg {

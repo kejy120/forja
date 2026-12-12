@@ -211,3 +211,36 @@ fn estrategias_en_orden() {
         Estrategia::InstalarAlLado
     );
 }
+
+#[test]
+fn manifiesto_privado_y_sin_redirecciones() -> Result<()> {
+    use std::os::unix::fs::symlink;
+    let t = tempfile::tempdir()?;
+    let e = entorno(t.path());
+    let dst = t.path().join("rescate");
+    let mut i = rescatar_en(&e, "/dev/sda2", &dst, false)?;
+    let ruta = dst.join(MANIFIESTO);
+    assert_eq!(fs::metadata(&ruta)?.permissions().mode() & 0o777, 0o600);
+    let otro = t.path().join("otro");
+    fs::rename(&ruta, &otro)?;
+    symlink(&otro, &ruta)?;
+    assert!(verificar_directorio(&dst).is_err());
+    fs::write(&otro, "intacto")?;
+    assert!(autorizar_formateo(&mut i, "/dev/sda2").is_err());
+    assert_eq!(fs::read_to_string(otro)?, "intacto");
+    Ok(())
+}
+
+#[test]
+fn no_rescata_archivos_externos_por_enlaces() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let e = entorno(t.path());
+    let externo = t.path().join("externo");
+    fs::write(&externo, "privado")?;
+    let ruta = e.discos["/dev/sda2"].join("etc/locale.gen");
+    std::os::unix::fs::symlink(externo, ruta)?;
+    let dst = t.path().join("rescate");
+    assert!(rescatar_en(&e, "/dev/sda2", &dst, false).is_err());
+    assert!(!dst.join("sistema/locale.gen").exists());
+    Ok(())
+}

@@ -17,7 +17,7 @@ struct Doble {
 impl Entorno for Doble {
     fn consultar(&mut self, o: &Orden) -> Option<String> {
         if o.0[0] == "sh" && o.0[2].starts_with("command -v ") {
-            let p = &o.0[2][11..];
+            let p = o.0[4].as_str();
             return self.programas.contains(&p).then(String::new);
         }
         self.respuestas.get(&o.to_string()).cloned()
@@ -95,12 +95,15 @@ fn preparar_primer_arranque_e_idempotente() {
 #[test]
 fn preparar_pasa_a_gapps_y_cae_a_aur() {
     let mut d = root_amd();
+    let dir = tempfile::tempdir().unwrap();
+    d.root = false;
+    d.vars.insert("XDG_DATA_HOME".into(), dir.path().to_string_lossy().into());
     d.programas.push("paru");
     d.falla.push("pacman");
     d.archivos.insert(CFG.into(), "system_type = VANILLA\n".into());
     preparar(&mut d, true).unwrap();
     let h = d.hechas.join("\n");
-    assert!(h.contains("paru -S --needed --noconfirm waydroid"));
+    assert!(h.contains("paru -S --needed waydroid"));
     assert!(h.contains("waydroid init -s GAPPS -f"));
 }
 
@@ -169,20 +172,31 @@ fn abrir_wayland_o_cage() {
 }
 
 #[test]
-fn extras_por_aur_o_por_clon() {
-    let mut d = Doble { root: true, programas: vec!["yay"], ..Default::default() };
+fn extras_no_ejecuta_aur_ni_clones_como_root() {
+    let mut d = Doble { programas: vec!["yay"], ..Default::default() };
     asegurar_extras(&mut d).unwrap();
-    assert_eq!(d.hechas, ["yay -S --needed --noconfirm waydroid-script-git"]);
-
-    let mut c = Doble { root: true, ..Default::default() };
-    asegurar_extras(&mut c).unwrap();
-    let h = c.hechas.join("\n");
-    assert!(h.contains("git clone --depth 1 https://github.com/casualsnek/waydroid_script /opt/forja/waydroid_script"));
-    assert!(h.contains("python3 -m venv /opt/forja/waydroid_script/venv"));
-    assert!(h.contains("escribir /usr/local/bin/waydroid-extras"));
-    assert!(c.archivos[ENVOLTORIO].contains("venv/bin/python3 main.py"));
+    assert_eq!(d.hechas, ["yay -S --needed waydroid-script-git"]);
+    for programas in [vec!["yay"], vec![]] {
+        let mut c = Doble { root: true, programas, ..Default::default() };
+        assert!(asegurar_extras(&mut c).is_err());
+        assert!(c.hechas.is_empty());
+        c.falla.push("pacman");
+        assert!(preparar(&mut c, false).is_err());
+        assert_eq!(c.hechas.len(), 1);
+        assert!(c.hechas[0].starts_with("pacman "));
+    }
 
     let mut ya = Doble { root: true, programas: vec!["waydroid-extras"], ..Default::default() };
     asegurar_extras(&mut ya).unwrap();
     assert!(ya.hechas.is_empty());
+}
+
+#[test]
+fn identificador_invalido_no_llega_a_waydroid() {
+    for pkg in ["../fuera", "--help", "app\nExec=otra", "org.app %f", "a..b"] {
+        let mut d = Doble::default();
+        d.vars.insert("WAYLAND_DISPLAY".into(), "wayland-0".into());
+        assert!(abrir(&mut d, Some(pkg)).is_err());
+        assert!(d.hechas.is_empty());
+    }
 }

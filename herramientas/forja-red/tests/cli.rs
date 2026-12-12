@@ -157,3 +157,28 @@ fn conserva_unidades_ajenas() {
     assert_eq!(r.get(unit), "externa");
     assert!(!r.0.join("run/forja-red/acciones").exists());
 }
+
+#[test]
+fn no_sigue_temporales_ni_enlaces_de_prueba() {
+    use std::os::unix::fs::symlink;
+    let r = Root::new();
+    r.put("testigo", "intacto");
+    let testigo = r.0.join("testigo");
+    symlink(&testigo, r.0.join("run/forja-red/activo.nuevo")).unwrap();
+    r.run("configurar eth0 wlan0", true);
+    assert_eq!(r.get("testigo"), "intacto");
+    let log = r.0.join("run/forja-red/acciones");
+    fs::remove_file(&log).unwrap();
+    symlink(&testigo, log).unwrap();
+    r.run("quitar", false);
+    assert_eq!(r.get("testigo"), "intacto");
+}
+
+#[test]
+fn rechaza_directorio_de_configuracion_enlazado() {
+    let r = Root::new();
+    fs::create_dir(r.0.join("otro")).unwrap();
+    std::os::unix::fs::symlink(r.0.join("otro"), r.0.join("etc")).unwrap();
+    r.run("configurar eth0 wlan0", false);
+    assert!(!r.0.join("otro/forja-red/config").exists());
+}

@@ -42,7 +42,7 @@ impl Entorno for Real {
             .tempdir()?
             .keep();
         let opciones = if tipo == "ntfs" {
-            "ro,nosuid,nodev,noexec,ro"
+            "ro,nosuid,nodev,noexec"
         } else {
             "ro,nosuid,nodev,noexec,noload"
         };
@@ -54,7 +54,7 @@ impl Entorno for Real {
             dispositivo,
             punto.to_str().context("Ruta")?,
         ]);
-        let r = if r.is_err() && tipo != "ntfs" {
+        let r = if r.is_err() && !matches!(tipo, "ntfs" | "ext3" | "ext4") {
             self.ejecutar(&[
                 "mount",
                 "-o",
@@ -748,6 +748,7 @@ impl Informe {
 }
 
 fn seguro(base: &Path, rel: &Path) -> Result<PathBuf> {
+    ensure!(!base.ancestors().any(Path::is_symlink), "Enlace en ruta base");
     let mut r = base.to_owned();
     for c in rel.components() {
         ensure!(
@@ -866,9 +867,11 @@ pub fn verificar(informe: &mut Informe) -> Result<()> {
             e.ruta.display()
         );
     }
-    let ruta = informe.destino.join(MANIFIESTO);
-    fs::write(&ruta, manifiesto)?;
-    fs::File::open(&ruta)?.sync_all()?;
+    let ruta = seguro(&informe.destino, Path::new(MANIFIESTO))?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&informe.destino)?;
+    tmp.write_all(manifiesto.as_bytes())?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(ruta)?;
     informe.verificado = true;
     Ok(())
 }
@@ -876,7 +879,7 @@ pub fn verificar(informe: &mut Informe) -> Result<()> {
 /// Comprueba un directorio rescatado contra su MANIFIESTO.sha256.
 pub fn verificar_directorio(dir: &Path) -> Result<usize> {
     let texto =
-        fs::read_to_string(dir.join(MANIFIESTO)).with_context(|| format!("Falta {MANIFIESTO}"))?;
+        fs::read_to_string(seguro(dir, Path::new(MANIFIESTO))?).with_context(|| format!("Falta {MANIFIESTO}"))?;
     let mut n = 0;
     for l in texto.lines() {
         let (suma, ruta) = l.split_once("  ").context("Manifiesto inválido")?;
@@ -893,6 +896,7 @@ pub fn verificar_directorio(dir: &Path) -> Result<usize> {
 }
 fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe) -> Result<()> {
     for (o, d) in rutas_datos(raiz, tipo) {
+        let o = seguro(raiz, o.strip_prefix(raiz)?)?;
         if o.is_dir() {
             let dst = seguro(destino, &d)?;
             ensure!(!dst.exists(), "Destino duplicado {}", d.display());
@@ -938,6 +942,7 @@ pub fn rescatar_en(
         "{origen} está montada: desmóntala antes del rescate"
     );
     if !simular {
+        ensure!(!destino.ancestors().any(Path::is_symlink), "Enlace en destino");
         fs::create_dir_all(destino)?;
     }
     let destino = if simular {
@@ -990,7 +995,7 @@ pub fn rescatar_en(
                 "etc/vconsole.conf",
                 "etc/locale.gen",
             ] {
-                if let Ok(d) = fs::read(raiz.join(o)) {
+                if let Ok(d) = fs::read(seguro(raiz, Path::new(o))?) {
                     guardar(&destino, &format!("sistema/{}", &o[4..]), &d, &mut informe)?;
                 }
             }
