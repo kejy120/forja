@@ -1,0 +1,57 @@
+"""Pruebas del arnés sin QEMU ni privilegios. Los hijos simulan solo la consola."""
+
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from ejecutar import esperar, vm
+
+
+class Consola(unittest.TestCase):
+    def setUp(self):
+        self.raiz = tempfile.TemporaryDirectory(dir=os.environ['JCODE_SCRATCH_DIR'])
+        self.addCleanup(self.raiz.cleanup)
+        self.registro = Path(self.raiz.name) / 'serie.log'
+
+    def test_marca_y_respuesta(self):
+        programa = '''
+import sys
+print('Disco: ', end='', flush=True)
+respuesta = sys.stdin.readline().strip()
+print('FIN:' + ('0' if respuesta == '/dev/vda' else '1'), flush=True)
+'''
+        with vm([sys.executable, '-c', programa], self.registro) as (proc, log):
+            fin = esperar(proc, log, re.compile(rb'FIN:(\d+)\n'), 3,
+                          respuestas=((re.compile(rb'Disco: '), b'/dev/vda\n'),))
+            self.assertEqual(fin[1], b'0')
+        self.assertIn(b'FIN:0', self.registro.read_bytes())
+        self.assertIsNotNone(proc.returncode)
+
+    def test_fallo_finaliza_hijo(self):
+        programa = 'import time; print("LISTO", flush=True); time.sleep(60)'
+        with (self.assertRaisesRegex(RuntimeError, 'Tiempo agotado'),
+              vm([sys.executable, '-c', programa], self.registro) as (proc, log)):
+            esperar(proc, log, re.compile(b'LISTO'), 3)
+            esperar(proc, log, re.compile(b'NO-EXISTE'), 0.1)
+        self.assertEqual(proc.returncode, -signal.SIGTERM)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(proc.pid, 0)
+
+    def test_error_de_arranque_no_se_disfraza_de_exito(self):
+        with (self.assertRaisesRegex(RuntimeError, 'cerró la consola'),
+              vm([sys.executable, '-c', 'raise SystemExit(3)'], self.registro) as (proc, log)):
+            esperar(proc, log, re.compile(b'FIN:0'), 2)
+        self.assertEqual(proc.wait(), 3)
+
+    def test_preflight_sin_scratch(self):
+        env = os.environ.copy()
+        env.pop('JCODE_SCRATCH_DIR')
+        ruta = Path(__file__).resolve().parent.parent / 'vm-e2e.sh'
+        resultado = subprocess.run([ruta, '--solo-datos'], capture_output=True, env=env, check=False)
+        self.assertEqual(resultado.returncode, 2)
+        self.assertIn(b'JCODE_SCRATCH_DIR', resultado.stderr)

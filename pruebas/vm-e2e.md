@@ -1,0 +1,61 @@
+# Pruebas de extremo a extremo en VM
+
+Fecha: 2026-12-12. Commit base: `f7eca23`, con cambios sin confirmar de otros carriles en el árbol.
+
+## Uso
+
+```bash
+JCODE_SCRATCH_DIR=/ruta/desechable ./pruebas/vm-e2e.sh --modo ambos
+./pruebas/vm-e2e.sh --modo uefi --caso arranque --caso red
+./pruebas/vm-e2e.sh --solo-datos
+python3 -B -m unittest discover -s pruebas/vm -v
+```
+
+El arnés exige `qemu-system-x86_64`, `qemu-img`, `/dev/kvm` con lectura y escritura, y exactamente una ISO no vacía en `out/` (o `--iso`). En UEFI copia `OVMF_VARS` para cada VM. Todo se crea dentro de `tempfile.TemporaryDirectory` en `$JCODE_SCRATCH_DIR`: qcow2, OVMF_VARS, sockets, claves SSH efímeras y datos ficticios. Al salir, aunque falle o haya timeout, Python termina el grupo de procesos de QEMU y borra todo el directorio. Los discos del host nunca se pasan a QEMU. Los registros de consola serie también se borran, y solo se imprime su cola.
+
+Códigos: 0 si todos los escenarios pasan, 1 si alguno falla o queda bloqueado dentro de la VM, 2 si faltan requisitos antes de arrancar.
+
+## Datos ficticios
+
+`pruebas/vm/datos.py` genera:
+
+- directorio vacío `vacío`
+- `ligero/Vídeo de prueba.bin`: 100 MiB con bytes no nulos
+- `grande/Vídeo de prueba.bin`: 2048 MiB con bytes no nulos
+- 3000 archivos en `archivos pequeños/`
+- nombres con espacios y acentos
+- symlink válido y symlink roto
+- directorio `3770` con setgid y sticky bit
+- `.ssh/id_ed25519` con texto declarado ficticio, modo `600`, y `.pub` inválido
+
+Las sumas de las rutas que forja-migrar debe preservar se calculan en el host y se comparan dentro de la VM.
+
+## Resultado de esta ejecución
+
+| Escenario | UEFI | BIOS | Evidencia |
+| --- | --- | --- | --- |
+| Construir ISO (`./construir.sh --si`) | Bloqueado | Bloqueado | Compiló herramientas, instalador y oficina en release. Se detuvo en `distrobox list --root`, que lanzó `sudo podman ps` y esperó la contraseña de sudo en ksshaskpass. `sudo -n true` también pide contraseña. No se generó `out/*.iso`. |
+| Generador de datos | Pasa | Pasa | `--solo-datos`: 3012 entradas inventariadas, tamaños exactos de 100 MiB y 2048 MiB, 3000 archivos, rechazo de una alteración y directorio temporal ausente al final. |
+| Arnés de consola y limpieza | Pasa | Pasa | 4 tests unitarios: respuesta a prompt, marca final, cierre por timeout con `SIGTERM`, error de QEMU simulado sin falso éxito y preflight sin scratch. |
+| Arranque, RAM y firmware | No ejecutado | No ejecutado | Falta ISO y QEMU x86_64 en el host. La prueba verifica `/sys/firmware/efi`, tiempo hasta consola live y `MemTotal - MemAvailable < 100 MiB`. |
+| Instalación limpia con `forja.toml`, perfiles `minimalista` y `privacidad` | No ejecutado | No ejecutado | Responde por consola serie a la confirmación de disco y a contraseñas aleatorias. Verifica `htop`, `tor`, `/etc/forja/forja.toml`, fstab y arranque del qcow2 sin CD hasta `multi-user.target`. |
+| Rescate en mismo PC desde Ubuntu | No ejecutado | No ejecutado | Siembra ext4 en `/dev/vda1`, ejecuta `detectar`, `rescatar`, `verificar` e `importar`, compara SHA-256 y exige rechazo tras alterar una copia. |
+| Rescate desde NTFS | No ejecutado | No ejecutado | Igual que Ubuntu con un volumen NTFS con `Windows/System32` y `Users/José Ficticio/Documents`. |
+| Exportar e importar entre dos VM | No ejecutado | No ejecutado | Un qcow2 compartido secuencialmente. VM1 exporta, VM2 importa y compara SHA-256. |
+| Envío por red entre dos VM | No ejecutado | No ejecutado | Red privada QEMU por socket Unix. Claves de host y cliente efímeras, `StrictHostKeyChecking yes`, sin contraseña ni reenvíos. El receptor compara SHA-256. |
+| forja-red con dos NIC y caída | No ejecutado | No ejecutado | Dos NIC user-mode, modo respaldo, desconexión de la primera y `forja-red sondear`. |
+| forja-tweaks aplicar y revertir | No ejecutado | No ejecutado | Aplica `zram` en una raíz temporal y compara contenido y modo `640` tras revertir. |
+| forja-app y forja-android | No ejecutado | No ejecutado | Simulación declarada. Exige que `forja-app listar` no cambie y que Waydroid no cree configuración. |
+| forja-motor Hyprland, KDE y Hyprland | No ejecutado | No ejecutado | Mantiene tema `oscuro` y comprueba la sesión greetd en cada paso. |
+| Tamaño ISO | No ejecutado | No ejecutado | El arnés marca fallo si supera 1 GiB. |
+| Limpieza total | Pasa | Pasa | `find "$JCODE_SCRATCH_DIR" -maxdepth 1 -name 'forja-e2e-*'` sin resultados y ningún `out/` o proceso de construcción pendiente. |
+
+## Bloqueos y reproducción
+
+1. Construcción de ISO: ejecutar `./construir.sh --si </dev/null` en esta máquina. Tras las compilaciones queda esperando a sudo en `distrobox list --root --no-color`. Requiere sesión de usuario capaz de autorizar sudo, o un constructor rootless.
+2. Herramientas live posiblemente ausentes: `iso/packages.x86_64` no lista `arch-install-scripts`, `dosfstools`, `ntfs-3g`, `openssh` ni `zstd`. Con una ISO, ejecutar `command -v pacstrap arch-chroot genfstab mkfs.fat mkfs.ntfs ssh sshd zstd`. Los escenarios marcan bloqueo cuando falta un requisito, no éxito.
+3. Host de pruebas: falta `qemu-system-x86_64` y `qemu-img`, aunque `/dev/kvm` existe y tiene permisos de lectura y escritura.
+
+## Alcance
+
+La ejecución en VM no se considera aprobada hasta obtener `RESULTADO uefi/<caso>: OK` y `RESULTADO bios/<caso>: OK`. Las pruebas de apps y Android son simulaciones explícitas y no prueban instalación real.
