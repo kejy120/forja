@@ -255,3 +255,114 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     }
     Ok(p)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn ejemplo() -> Config {
+        toml::from_str(include_str!("../forja.ejemplo.toml")).unwrap()
+    }
+    #[test]
+    fn luks_btrfs_nvme() {
+        let mut c = ejemplo();
+        c.luks = true;
+        c.esquema = "btrfs".into();
+        c.disco = "/dev/nvme0n1".into();
+        c.kernel = "lts".into();
+        let p = plan(&c).unwrap().join("\n");
+        let mut resto = p.as_str();
+        for texto in [
+            "sgdisk",
+            "cryptsetup luksFormat --type luks2 /dev/nvme0n1p2",
+            "cryptsetup open",
+            "mkfs.btrfs -f /dev/mapper/forja_root",
+            "mount /dev/mapper/forja_root /mnt",
+            "pacstrap -K /mnt base linux-lts",
+            "genfstab",
+            "sd-encrypt",
+            "mkinitcpio -P",
+            "rd.luks.name=",
+            "bootctl",
+            "initramfs-linux-lts.img",
+            "umount",
+            "cryptsetup close",
+        ] {
+            resto = resto
+                .split_once(texto)
+                .unwrap_or_else(|| panic!("falta {texto}"))
+                .1;
+        }
+    }
+    #[test]
+    fn bios_y_uefi() {
+        let mut c = ejemplo();
+        c.bootloader = "grub".into();
+        let e = plan(&c).unwrap().join("\n");
+        assert!(
+            e.contains("x86_64-efi")
+                && e.contains("mkfs.fat -F 32 /dev/vda1")
+                && !e.contains("cryptsetup open")
+        );
+        c.firmware = "bios".into();
+        c.esquema = "xfs".into();
+        let b = plan(&c).unwrap().join("\n");
+        assert!(
+            b.contains("i386-pc /dev/vda")
+                && b.contains("ef02")
+                && b.contains("mkfs.xfs -f /dev/vda3")
+                && !b.contains("mkfs.fat")
+        );
+        c.bootloader = "systemd-boot".into();
+        assert!(plan(&c).is_err())
+    }
+    #[test]
+    fn limine_y_compilacion() {
+        let mut c = ejemplo();
+        c.bootloader = "limine".into();
+        c.compilar.push("nano".into());
+        c.kernel = "zen".into();
+        let p = plan(&c).unwrap().join("\n");
+        assert!(
+            p.contains("BOOTX64.EFI")
+                && p.contains("vmlinuz-linux-zen")
+                && p.contains("makepkg --clean")
+                && p.contains("-O2 -pipe")
+        );
+        c.firmware = "bios".into();
+        assert!(plan(&c)
+            .unwrap()
+            .join("\n")
+            .contains("limine bios-install /dev/vda"))
+    }
+    #[test]
+    fn disco_vacio_o_particion() {
+        let mut c = ejemplo();
+        for d in [
+            "",
+            "/dev/sda1",
+            "/dev/nvme0n1p2",
+            "/dev/sda;id",
+            "/dev/loop0",
+        ] {
+            c.disco = d.into();
+            assert!(plan(&c).is_err())
+        }
+    }
+    #[test]
+    fn usuario_invalido() {
+        let mut c = ejemplo();
+        for u in ["", "root", "-abc", "a b", "x;id", "a\nfoo"] {
+            c.usuario = u.into();
+            assert!(plan(&c).is_err())
+        }
+    }
+    #[test]
+    fn rechaza_inyeccion() {
+        let mut c = ejemplo();
+        c.paquetes_extra.push("$(id)".into());
+        assert!(plan(&c).is_err());
+        c.paquetes_extra.clear();
+        c.cflags = "-O2;id".into();
+        assert!(plan(&c).is_err());
+    }
+}

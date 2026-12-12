@@ -100,3 +100,16 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     c.validar()?;
     Ok(c)
 }
+#[test]
+fn formulario_de_ejemplo() {
+    let campos: Vec<_> = include_str!("../forja.ejemplo.toml")
+        .lines()
+        .map(|s| {
+            let (k, v) = s.split_once(" = ").unwrap();
+            (k, v.trim_matches('"').to_string())
+        })
+        .collect();
+    let c = respuestas(&campos).unwrap();
+    assert_eq!(c.paquetes_extra, ["nano"]);
+    assert!(!c.luks);
+}

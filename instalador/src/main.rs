@@ -155,3 +155,17 @@ fn main() -> Resultado<()> {
     }
     Ok(())
 }
+#[test]
+fn simulacion_por_defecto() {
+    let parse = |s: &str| opciones(s.split_whitespace().map(str::to_string));
+    assert!(!parse("").unwrap().ejecutar);
+    assert!(!parse("--respuestas forja.toml").unwrap().ejecutar);
+    assert!(parse("--ejecutar --simular").is_err());
+    assert!(parse("--respuestas --ejecutar").is_err());
+    assert!(parse("--ejecutar --si").is_err());
+    assert!(
+        parse("--ejecutar --respuestas forja.toml")
+            .unwrap()
+            .ejecutar
+    );
+}
