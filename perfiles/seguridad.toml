@@ -4,7 +4,7 @@ repositorio_opcional = "BlackArch"
 [[paquetes]]
 nombre = "wireshark-qt"
 origen = "repo"
-descripcion = "Análisis defensivo de capturas de red"
+descripcion = "Análisis de capturas de red"
 
 [[paquetes]]
 nombre = "ghidra"
@@ -26,3 +26,38 @@ nombre = "ufw"
 origen = "repo"
 descripcion = "Cortafuegos local"
 
+
+[[paquetes]]
+nombre = "nmap"
+origen = "repo"
+descripcion = "Escaneo y descubrimiento de redes"
+
+[[paquetes]]
+nombre = "metasploit"
+origen = "repo"
+descripcion = "Framework de pruebas de penetración"
+
+[[paquetes]]
+nombre = "john"
+origen = "repo"
+descripcion = "Auditoría de contraseñas"
+
+[[paquetes]]
+nombre = "hashcat"
+origen = "repo"
+descripcion = "Auditoría de hashes acelerada por GPU"
+
+[[paquetes]]
+nombre = "aircrack-ng"
+origen = "repo"
+descripcion = "Auditoría de redes wifi"
+
+[[paquetes]]
+nombre = "sqlmap"
+origen = "repo"
+descripcion = "Pruebas de inyección SQL en aplicaciones web"
+
+[[paquetes]]
+nombre = "burpsuite"
+origen = "aur"
+descripcion = "Proxy para pruebas de seguridad web"
