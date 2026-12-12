@@ -9,6 +9,7 @@ use iced::{
     },
     Color, Element, Fill, Font, Task, Theme,
 };
+#[allow(clippy::enum_glob_use)] // Los once pasos se nombran en todo el asistente.
 use pasos::{Guia, Paso::*, PASOS};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut guia = Guia::nueva(Catalogo::leer(&base)?, catalogo::discos()?);
     if !std::path::Path::new("/sys/firmware/efi").exists() {
         guia.config.firmware = "bios".into();
-        guia.config.bootloader = "grub".into()
+        guia.config.bootloader = "grub".into();
     }
     let sistemas = mismo_pc::detectar();
     iced::application(
@@ -98,7 +99,7 @@ impl App {
             Mensaje::Atras => g.volver(),
             Mensaje::Siguiente => {
                 if let Err(e) = g.avanzar() {
-                    self.aviso = e.into()
+                    self.aviso = e.into();
                 }
             }
             Mensaje::Revisar => {
@@ -118,9 +119,9 @@ impl App {
                 Perfiles => {
                     let lista = &mut g.config.perfiles;
                     if lista.contains(&v) {
-                        lista.retain(|s| s != &v)
+                        lista.retain(|s| s != &v);
                     } else {
-                        lista.push(v)
+                        lista.push(v);
                     }
                 }
                 Importar => g.config.migrar_desde = v,
@@ -263,7 +264,11 @@ impl App {
         container(
             column![
                 text(format!("FORJA    /    {} de {}", g.indice + 1, PASOS.len())).size(15),
-                progress_bar(0.0..=PASOS.len() as f32, (g.indice + 1) as f32).girth(4),
+                progress_bar(
+                    0.0..=11.0,
+                    f32::from(u8::try_from(g.indice + 1).unwrap_or(11))
+                )
+                .girth(4),
                 text(titulos[g.indice]).size(32),
                 scrollable(cuerpo).height(Fill),
                 text(&self.aviso),
@@ -339,7 +344,7 @@ mod pruebas {
         elegir(&mut app, Disco, "/dev/no-existe");
         drop(app.actualizar(Mensaje::Siguiente));
         assert_eq!(app.guia.paso(), Disco);
-        assert!(!app.aviso.is_empty());
+        assert_ne!(app.aviso, "");
         elegir(&mut app, Disco, "/dev/vda");
         siguiente(&mut app);
         elegir(&mut app, Usuario, "ana");
@@ -381,7 +386,7 @@ mod pruebas {
             (c.motor.as_str(), c.tema.as_str(), c.terminal.as_str()),
             ("ninguno", "ninguno", "ninguno")
         );
-        assert!(c.perfiles.is_empty());
+        assert_eq!(c.perfiles, [] as [std::string::String; 0]);
         assert!(c.red_multiple && c.android && c.android_google_play);
         assert_eq!(c.apps_extra, ["htop", "ripgrep"]);
         assert_eq!(c.paquetes_extra, ["chromium", "curl", "jq"]);
@@ -407,8 +412,8 @@ mod pruebas {
         drop(app.actualizar(Mensaje::RescateDestino("/media/usb/copia".into())));
         assert_eq!(app.guia.config.rescatar_destino, "/media/usb/copia");
         drop(app.actualizar(Mensaje::SinMigracion));
-        assert!(app.guia.config.rescatar_destino.is_empty());
-        assert!(app.guia.config.sistema_previo.is_empty());
+        assert_eq!(app.guia.config.rescatar_destino, "");
+        assert_eq!(app.guia.config.sistema_previo, "");
         siguiente(&mut app);
     }
 }

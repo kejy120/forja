@@ -20,18 +20,24 @@ pub struct Paquete {
 }
 
 pub fn raiz() -> PathBuf {
-    env::var_os("FORJA_RAIZ")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
+    env::var_os("FORJA_RAIZ").map_or_else(
+        || {
             let instalada = PathBuf::from("/usr/share/forja");
             if instalada.join("perfiles").is_dir() {
                 instalada
             } else {
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
             }
-        })
+        },
+        PathBuf::from,
+    )
 }
 
+/// Lee el catálogo de perfiles desde `base`.
+///
+/// # Errors
+///
+/// Falla si el archivo no existe o no es TOML válido.
 pub fn leer(base: &Path) -> Result<Perfiles, Box<dyn std::error::Error>> {
     let mut perfiles = BTreeMap::new();
     for archivo in fs::read_dir(base.join("perfiles"))? {

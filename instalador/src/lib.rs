@@ -10,6 +10,8 @@ fn estrategia_borrar() -> String {
 fn perfiles_recomendados() -> Vec<String> {
     vec![perfiles::RECOMENDADO.into()]
 }
+/// Respuestas del asistente. Los booleanos son opciones independientes del TOML público.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -102,6 +104,7 @@ impl Config {
     }
 
     /// El perfil movil-android incluye la preparación de apps Android.
+    #[must_use]
     pub fn prepara_android(&self) -> bool {
         self.android || self.perfiles.iter().any(|p| p == "movil-android")
     }
@@ -114,11 +117,17 @@ impl Config {
     }
 
     /// Rescate del sistema previo a un medio externo antes de borrar el disco.
+    #[must_use]
     pub fn rescata(&self) -> bool {
         !self.rescatar_origen.is_empty()
     }
 
-    // Los valores interpolados deben pertenecer a una gramática cerrada o pasar por cita_shell.
+    /// Comprueba la configuración. Los valores interpolados deben pertenecer a una
+    /// gramática cerrada o pasar por `cita_shell`.
+    ///
+    /// # Errors
+    ///
+    /// Devuelve el primer campo inválido con un mensaje legible.
     pub fn validar(&self) -> Result<(), &'static str> {
         if !disco(&self.disco) {
             return Err("disco: indica un disco completo como /dev/vda o /dev/nvme0n1");
@@ -218,6 +227,12 @@ impl Config {
     }
 }
 
+/// Genera el plan de órdenes shell de la instalación.
+///
+/// # Errors
+///
+/// Falla si la configuración no supera [`Config::validar`] o la estrategia no es aplicable.
+#[allow(clippy::too_many_lines, clippy::many_single_char_names)] // Plan lineal: dividirlo ocultaría el orden de las órdenes.
 pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     c.validar()?;
     let catalogo = if c.perfiles.is_empty() {
@@ -313,16 +328,16 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         pkgs.push(&c.terminal);
     }
     if c.luks {
-        pkgs.push("cryptsetup")
+        pkgs.push("cryptsetup");
     }
     if c.bootloader != "systemd-boot" {
-        pkgs.push(&c.bootloader)
+        pkgs.push(&c.bootloader);
     }
     if efi {
-        pkgs.push("efibootmgr")
+        pkgs.push("efibootmgr");
     }
     if !c.compilar.is_empty() {
-        pkgs.extend(["base-devel", "git"])
+        pkgs.extend(["base-devel", "git"]);
     }
     if c.necesita_apps() {
         pkgs.extend([
@@ -408,7 +423,7 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
         toml::to_string(c).map_err(|_| "TOML inválido")?
     ));
     if c.luks {
-        p.push("echo 'HOOKS=(base systemd autodetect modconf keyboard sd-vconsole block sd-encrypt filesystems fsck)' > /mnt/etc/mkinitcpio.conf.d/forja.conf".into())
+        p.push("echo 'HOOKS=(base systemd autodetect modconf keyboard sd-vconsole block sd-encrypt filesystems fsck)' > /mnt/etc/mkinitcpio.conf.d/forja.conf".into());
     }
     p.push("arch-chroot /mnt mkinitcpio -P".into());
     p.push(format!("opts=\"{opts}\""));
@@ -424,10 +439,10 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
         }
         _ => {
             if efi {
-                p.push("install -Dm644 /mnt/usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/BOOT/BOOTX64.EFI".into())
+                p.push("install -Dm644 /mnt/usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/BOOT/BOOTX64.EFI".into());
             } else {
                 p.push("cp /mnt/usr/share/limine/limine-bios.sys /mnt/boot/".into());
-                p.push(format!("arch-chroot /mnt limine bios-install {d}"))
+                p.push(format!("arch-chroot /mnt limine bios-install {d}"));
             }
             p.push(format!("cat > /mnt/boot/limine.conf <<EOF\n/Forja\n    protocol: linux\n    path: boot():/vmlinuz-{k}\n    module_path: boot():/initramfs-{k}.img\n    cmdline: $opts\nEOF"));
         }
@@ -519,7 +534,7 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     }
     p.push("umount -R /mnt".into());
     if c.luks {
-        p.push("cryptsetup close forja_root".into())
+        p.push("cryptsetup close forja_root".into());
     }
     Ok(p)
 }
@@ -541,7 +556,7 @@ mod tests {
             .iter()
             .any(|l| l.starts_with("pacstrap") && l.contains("uutils-coreutils")));
         c = toml::from_str(&(sin_campo + "\nperfiles = []\n")).unwrap();
-        assert!(c.perfiles.is_empty());
+        assert_eq!(c.perfiles, [] as [std::string::String; 0]);
         assert!(!plan(&c).unwrap().join("\n").contains("uutils-coreutils"));
         c.perfiles = vec!["dev".into(), "red-multiple".into(), "rust-moderno".into()];
         let salida = plan(&c).unwrap();
@@ -593,7 +608,7 @@ mod tests {
         let script = plan(&c).unwrap().join("\n");
         let mut resto = script.as_str();
         for orden in [
-            r#"realpath -e -- '/run/media/copia de O'\''Neil $(id).tar.zst'"#,
+            r"realpath -e -- '/run/media/copia de O'\''Neil $(id).tar.zst'",
             "sgdisk --zap-all",
             "forja-migrar importar /var/tmp/forja-importar.tar.zst",
             "forja-tweaks aplicar fstrim,journald --raiz /mnt",
@@ -727,7 +742,7 @@ mod tests {
                 && !b.contains("mkfs.fat")
         );
         c.bootloader = "systemd-boot".into();
-        assert!(plan(&c).is_err())
+        assert!(plan(&c).is_err());
     }
     #[test]
     fn limine_y_compilacion() {
@@ -746,7 +761,7 @@ mod tests {
         assert!(plan(&c)
             .unwrap()
             .join("\n")
-            .contains("limine bios-install /dev/vda"))
+            .contains("limine bios-install /dev/vda"));
     }
     #[test]
     fn disco_vacio_o_particion() {
@@ -759,7 +774,7 @@ mod tests {
             "/dev/loop0",
         ] {
             c.disco = d.into();
-            assert!(plan(&c).is_err())
+            assert!(plan(&c).is_err());
         }
     }
     #[test]
@@ -767,7 +782,7 @@ mod tests {
         let mut c = ejemplo();
         for u in ["", "root", "-abc", "a b", "x;id", "a\nfoo"] {
             c.usuario = u.into();
-            assert!(plan(&c).is_err())
+            assert!(plan(&c).is_err());
         }
     }
     #[test]

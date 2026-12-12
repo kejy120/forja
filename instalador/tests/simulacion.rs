@@ -51,7 +51,7 @@ fn documenta_los_modos_y_no_acepta_confirmacion_omitida() {
 
     let salida = instalador().args(["--ejecutar", "--si"]).output().unwrap();
     assert!(!salida.status.success());
-    assert!(salida.stdout.is_empty());
+    assert_eq!(salida.stdout, [] as [u8; 0]);
     assert!(String::from_utf8(salida.stderr)
         .unwrap()
         .contains("--respuestas"));

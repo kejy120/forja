@@ -24,6 +24,7 @@ pub fn experto() -> Resultado<Config> {
         .write_all(texto.as_bytes())?;
     Ok(c)
 }
+#[allow(clippy::too_many_lines)] // Un campo por bloque, en orden de pantalla.
 fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
     let mut campos: Vec<_> = include_str!("../forja.ejemplo.toml")
         .lines()
@@ -122,7 +123,7 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
                     .wrap(Wrap { trim: false })
                     .block(Block::bordered().title(titulo)),
                 f.area(),
-            )
+            );
         })?;
         let Event::Key(k) = event::read()? else {
             continue;
@@ -211,7 +212,7 @@ fn elegir_mismo_pc<'a>(
                     .wrap(Wrap { trim: false })
                     .block(Block::bordered().title(" Forja · Mismo PC ")),
                 f.area(),
-            )
+            );
         })?;
         let Event::Key(k) = event::read()? else {
             continue;
@@ -249,12 +250,12 @@ fn rellenar(
     mismo_pc::aplicar(&mut c, s, estrategia)?;
     for (k, v) in campos.iter_mut() {
         match *k {
-            "estrategia" => *v = c.estrategia.clone(),
-            "sistema_previo" => *v = c.sistema_previo.clone(),
-            "sistema_uuid" => *v = c.sistema_uuid.clone(),
-            "home_existente" => *v = c.home_existente.clone(),
-            "encoger" => *v = c.encoger.clone(),
-            "rescatar_origen" => *v = c.rescatar_origen.clone(),
+            "estrategia" => v.clone_from(&c.estrategia),
+            "sistema_previo" => v.clone_from(&c.sistema_previo),
+            "sistema_uuid" => v.clone_from(&c.sistema_uuid),
+            "home_existente" => v.clone_from(&c.home_existente),
+            "encoger" => v.clone_from(&c.encoger),
+            "rescatar_origen" => v.clone_from(&c.rescatar_origen),
             _ => {}
         }
     }
@@ -294,7 +295,7 @@ fn formulario_de_ejemplo() {
     let c = respuestas(&campos).unwrap();
     assert_eq!(c.paquetes_extra, ["nano"]);
     assert_eq!(c.perfiles, [perfiles::RECOMENDADO]);
-    assert!(c.apps_extra.is_empty());
+    assert_eq!(c.apps_extra, [] as [std::string::String; 0]);
     assert!(!c.red_multiple);
     assert!(!c.luks);
 }

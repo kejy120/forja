@@ -33,6 +33,7 @@ pub struct Detectado {
 }
 
 impl Detectado {
+    #[must_use]
     pub fn etiqueta(&self) -> String {
         let usuarios = if self.usuarios.is_empty() {
             "sin usuarios".into()
@@ -54,11 +55,20 @@ impl Detectado {
     }
 }
 
+/// Interpreta la salida de `forja-migrar detectar --json`.
+///
+/// # Errors
+///
+/// Falla si el JSON no tiene el formato esperado.
 pub fn parsear(json: &str) -> Result<Vec<Detectado>, String> {
     serde_json::from_str(json).map_err(|e| format!("Salida de forja-migrar detectar inválida: {e}"))
 }
 
 /// Ejecuta `forja-migrar detectar --json` sin confundir un fallo con una lista vacía.
+///
+/// # Errors
+///
+/// Falla si `forja-migrar` no se puede ejecutar, termina con error o emite JSON inválido.
 pub fn detectar() -> Result<Vec<Detectado>, String> {
     let salida = comando_detectar()
         .output()
@@ -82,6 +92,10 @@ fn comando_detectar() -> std::process::Command {
 }
 
 /// Rellena la configuración desde el sistema elegido, sin que el usuario teclee particiones.
+///
+/// # Errors
+///
+/// Falla si la estrategia no existe o el sistema no la admite.
 pub fn aplicar(c: &mut Config, s: &Detectado, estrategia: &str) -> Result<(), &'static str> {
     let home = match estrategia {
         "reutilizar_home" => s
@@ -97,8 +111,8 @@ pub fn aplicar(c: &mut Config, s: &Detectado, estrategia: &str) -> Result<(), &'
         return Err("Particiones detectadas inválidas");
     }
     c.estrategia = estrategia.into();
-    c.sistema_previo = s.dispositivo.clone();
-    c.sistema_uuid = s.uuid.clone();
+    c.sistema_previo.clone_from(&s.dispositivo);
+    c.sistema_uuid.clone_from(&s.uuid);
     c.home_existente = home.into();
     c.encoger.clear();
     c.encoger_gib = 0;
@@ -113,6 +127,7 @@ pub fn aplicar(c: &mut Config, s: &Detectado, estrategia: &str) -> Result<(), &'
     Ok(())
 }
 
+#[must_use]
 pub fn impacto(c: &Config) -> String {
     match c.estrategia.as_str() {
         "borrar" => format!("Se borrarán la tabla de particiones y TODO el contenido de {}. El rescate conserva datos de usuario, no una imagen del disco.", c.disco),
@@ -131,6 +146,11 @@ fn particion(s: &str) -> bool {
     })
 }
 
+/// Comprueba la coherencia de la migración en el mismo equipo.
+///
+/// # Errors
+///
+/// Falla si faltan datos de origen, rescate o UUID para la estrategia elegida.
 pub fn validar(c: &Config) -> Result<(), &'static str> {
     let previo = !c.sistema_previo.is_empty();
     if previo && !particion(&c.sistema_previo) {
@@ -168,6 +188,7 @@ pub fn validar(c: &Config) -> Result<(), &'static str> {
 
 /// Órdenes de particionado. Devuelve (órdenes, arranque, raíz).
 /// Fuera de "borrar" solo se crean particiones nuevas en espacio libre.
+#[must_use]
 pub fn particionado(
     c: &Config,
     layout: &str,
@@ -231,6 +252,7 @@ udevadm settle
 }
 
 /// Órdenes tras montar la raíz y antes de genfstab.
+#[must_use]
 pub fn montajes(c: &Config) -> Vec<String> {
     if c.estrategia != "reutilizar_home" {
         return Vec::new();
@@ -242,6 +264,7 @@ pub fn montajes(c: &Config) -> Vec<String> {
 }
 
 /// Servicio de migración del sistema previo en el primer arranque.
+#[must_use]
 pub fn primer_arranque(c: &Config) -> Vec<String> {
     if c.estrategia != "al_lado" {
         return Vec::new();

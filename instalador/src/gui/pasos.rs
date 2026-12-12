@@ -15,6 +15,7 @@ pub enum Paso {
     Ajustes,
     Resumen,
 }
+#[allow(clippy::enum_glob_use)]
 use Paso::*;
 pub const PASOS: [Paso; 11] = [
     Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Importar, Ajustes, Resumen,
@@ -34,7 +35,9 @@ impl Guia {
             toml::from_str(include_str!("../../forja.ejemplo.toml")).expect("plantilla de Forja");
         config.disco = discos.first().map(|d| d.path.clone()).unwrap_or_default();
         if !catalogo.motores.contains_key(&config.motor) {
-            config.motor = catalogo.motores.keys().next().unwrap().clone()
+            config
+                .motor
+                .clone_from(catalogo.motores.keys().next().unwrap());
         }
         config.tema = if catalogo.temas.contains_key("forja") {
             "forja".into()
@@ -72,7 +75,7 @@ impl Guia {
     }
     pub fn volver(&mut self) {
         self.confirmacion.clear();
-        self.indice = self.indice.saturating_sub(1)
+        self.indice = self.indice.saturating_sub(1);
     }
     pub fn revisar(&mut self) -> Result<(), &'static str> {
         if !self.discos.iter().any(|d| d.path == self.config.disco) {
@@ -161,7 +164,7 @@ mod tests {
             assert_eq!(g.paso(), p);
             if p != Resumen {
                 assert!(!g.confirmado());
-                g.avanzar().unwrap()
+                g.avanzar().unwrap();
             }
         }
         assert!(g.avanzar().is_err());
@@ -199,7 +202,7 @@ mod tests {
         );
         let paquetes = sim.lines().find(|l| l.starts_with("pacstrap")).unwrap();
         for nombre in ["chromium", "swaybg", "rustup", "thunderbird"] {
-            assert!(paquetes.split_whitespace().any(|p| p == nombre))
+            assert!(paquetes.split_whitespace().any(|p| p == nombre));
         }
         assert!(!paquetes.contains("onlyoffice-bin") && !paquetes.contains("us.zoom.Zoom"));
     }

@@ -285,6 +285,11 @@ fn comprobar_destino(c: &Config) -> Resultado<()> {
     Ok(())
 }
 /// Único punto de ejecución de ambos asistentes. Nunca acepta scripts externos.
+///
+/// # Errors
+///
+/// Falla si la confirmación no coincide con el disco, la configuración es inválida,
+/// la preparación del rescate no se verifica o el plan termina con error.
 pub fn ejecutar_confirmado(c: &Config, confirmacion: &str) -> Resultado<()> {
     if confirmacion != c.disco || !io::stdin().is_terminal() || !io::stderr().is_terminal() {
         return Err("Confirmación incorrecta o sin terminal para contraseñas".into());

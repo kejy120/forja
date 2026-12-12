@@ -84,7 +84,7 @@ fn main() -> Resultado<()> {
         }
     );
     if opts.ejecutar {
-        ejecutar(&c)?
+        ejecutar(&c)?;
     }
     Ok(())
 }
