@@ -339,3 +339,129 @@ pub fn importar(r: &Rutas, run: &Ejecutar, archivo: Option<&Path>, simular: bool
     ensure!(errores == 0, "{errores} órdenes fallidas");
     Ok(())
 }
+
+fn hogar_windows(r: &Rutas, usuario: &str) -> PathBuf {
+    let propio = r
+        .sistema
+        .join("home")
+        .join(usuario.to_lowercase().replace(' ', ""));
+    if nombre(&usuario.to_lowercase().replace(' ', "")) && propio.is_dir() {
+        propio
+    } else {
+        r.hogar.clone()
+    }
+}
+/// Destino y hogar propietario de una ruta de un rescate local.
+fn destino_rescate(r: &Rutas, p: &Path) -> Result<Option<(PathBuf, PathBuf)>> {
+    let mut partes = p.iter();
+    let raiz = partes.next().and_then(|s| s.to_str());
+    let usuario = partes.next().and_then(|s| s.to_str()).unwrap_or_default();
+    let resto: PathBuf = partes.collect();
+    ensure!(permitido(p), "Ruta no permitida {p:?}");
+    Ok(match raiz {
+        Some("home") if nombre(usuario) => {
+            let h = r.sistema.join("home").join(usuario);
+            if !h.is_dir() {
+                return Ok(None);
+            }
+            Some((seguro(&h, &resto)?, h))
+        }
+        Some("windows") if !usuario.is_empty() => {
+            let h = hogar_windows(r, usuario);
+            let rel = if resto.starts_with("Fondos") {
+                Path::new("Imágenes").join(&resto)
+            } else if resto.starts_with("Navegadores") || resto.starts_with("Favoritos") {
+                Path::new("Rescate de Windows").join(&resto)
+            } else {
+                resto
+            };
+            Some((seguro(&h, &rel)?, h))
+        }
+        _ => None,
+    })
+}
+pub fn importar_rescate(r: &Rutas, run: &Ejecutar, dir: &Path, simular: bool) -> Result<()> {
+    let n = forja_migrar::verificar_directorio(dir)?;
+    println!("{n} archivos verificados");
+    let manifiesto = fs::read_to_string(dir.join(forja_migrar::MANIFIESTO))?;
+    let mut omitidos = vec![];
+    let mut plan = vec![];
+    for l in manifiesto.lines() {
+        let rel = Path::new(l.split_once("  ").context("Manifiesto inválido")?.1);
+        match destino_rescate(r, rel)? {
+            Some((dst, h)) => plan.push((rel.to_owned(), dst, h)),
+            None => omitidos.push(rel.display().to_string()),
+        }
+    }
+    let mut errores = 0;
+    let mut ejecutar = |args: &[&str]| {
+        println!("{}", args.join(" "));
+        if !simular {
+            if let Err(e) = run(args) {
+                errores += 1;
+                eprintln!("Falló: {e}");
+            }
+        }
+    };
+    let programas = fs::read_to_string(dir.join("programas.tsv")).unwrap_or_default();
+    for l in programas.lines() {
+        let Some((k, v)) = l.split_once('\t') else {
+            continue;
+        };
+        if !nombre(v) {
+            omitidos.push(v.into());
+            continue;
+        }
+        match k {
+            "arch" => ejecutar(&["sudo", "pacman", "-S", "--needed", "--", v]),
+            "flatpak" => ejecutar(&["flatpak", "install", "--user", "flathub", v]),
+            "forja-app" => ejecutar(&["forja-app", "instalar", v]),
+            _ => omitidos.push(format!("Sin equivalente: {v}")),
+        }
+    }
+    for (rel, dst, hogar) in plan {
+        println!("Restaurar {}", dst.display());
+        if simular {
+            continue;
+        }
+        let meta = fs::metadata(&hogar)?;
+        let carpeta = dst.parent().context("Falta directorio")?;
+        let mut faltan = vec![];
+        let mut d = carpeta;
+        while !d.exists() {
+            faltan.push(d.to_owned());
+            d = d.parent().context("Ruta")?;
+        }
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(carpeta)?;
+        for f in faltan {
+            permisos(&f, &meta, 0o700)?;
+        }
+        let src = dir.join(&rel);
+        let modo = fs::metadata(&src)?.permissions().mode() & 0o777;
+        if dst.symlink_metadata().is_ok() {
+            let previo = dst.with_file_name(format!(
+                "{}.forja-anterior",
+                dst.file_name().context("Nombre")?.to_string_lossy()
+            ));
+            if previo.symlink_metadata().is_err() {
+                fs::rename(&dst, previo)?;
+            } else {
+                omitidos.push(format!("Ya existe {}", dst.display()));
+                continue;
+            }
+        }
+        let mut tmp = tempfile::NamedTempFile::new_in(carpeta)?;
+        std::io::copy(&mut fs::File::open(&src)?, &mut tmp)?;
+        tmp.as_file().sync_all()?;
+        permisos(tmp.path(), &meta, modo)?;
+        tmp.persist_noclobber(&dst)?;
+    }
+    for o in omitidos {
+        println!("Omitido: {o}");
+    }
+    ensure!(errores == 0, "{errores} órdenes fallidas");
+    Ok(())
+}

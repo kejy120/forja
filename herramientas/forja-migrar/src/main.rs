@@ -47,6 +47,25 @@ enum Accion {
         #[arg(long)]
         simular: bool,
     },
+    /// Lista sistemas Linux y Windows en los discos.
+    Detectar {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Monta solo lectura, copia datos y verifica hashes. Distinto de 0 = no particionar.
+    Rescatar {
+        #[arg(long)]
+        origen: String,
+        #[arg(long)]
+        destino: PathBuf,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        simular: bool,
+    },
+    /// Comprueba MANIFIESTO.sha256 de un rescate.
+    Verificar { ruta: PathBuf },
+    /// Restaura un archivo exportado o un directorio rescatado.
     Importar {
         archivo: PathBuf,
         #[arg(long)]
@@ -200,6 +219,23 @@ fn main() -> Result<()> {
             simular,
         } => enviar(&r, &sistema, &destino, &opciones, simular),
         Accion::Recibir { simular } => restaurar::importar(&r, &sistema, None, simular),
+        Accion::Detectar { json } => forja_migrar::detectar(json),
+        Accion::Rescatar {
+            origen,
+            destino,
+            json,
+            simular,
+        } => forja_migrar::rescatar(&origen, &destino, json, simular),
+        Accion::Verificar { ruta } => {
+            println!(
+                "{} archivos verificados",
+                forja_migrar::verificar_directorio(&ruta)?
+            );
+            Ok(())
+        }
+        Accion::Importar { archivo, simular } if archivo.is_dir() => {
+            restaurar::importar_rescate(&r, &sistema, &archivo, simular)
+        }
         Accion::Importar { archivo, simular } => {
             restaurar::importar(&r, &sistema, Some(&archivo), simular)
         }

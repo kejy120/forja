@@ -1,0 +1,1106 @@
+//! API de rescate para migrar en el mismo equipo durante la instalación.
+//!
+//! Nunca formatea: el instalador solo puede pedir [`autorizar_formateo`], que exige una copia verificada.
+use anyhow::{bail, ensure, Context, Result};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet,
+    fs,
+    io::{Read, Write},
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Component, Path, PathBuf},
+};
+
+/// Acceso al sistema real, sustituible en pruebas.
+pub trait Entorno {
+    fn ejecutar(&self, args: &[&str]) -> Result<String>;
+    /// Monta `dispositivo` en solo lectura y devuelve el punto de montaje.
+    fn montar(&self, dispositivo: &str, tipo: &str) -> Result<PathBuf>;
+    fn desmontar(&self, punto: &Path) -> Result<()>;
+}
+
+/// Entorno real: `lsblk`, `mount -o ro,nosuid,nodev,noexec` y `umount`.
+pub struct Real;
+impl Entorno for Real {
+    fn ejecutar(&self, args: &[&str]) -> Result<String> {
+        let r = std::process::Command::new(args[0])
+            .args(&args[1..])
+            .env("LC_ALL", "C")
+            .output()
+            .with_context(|| args[0].to_owned())?;
+        ensure!(
+            r.status.success(),
+            "{}: {}",
+            args[0],
+            String::from_utf8_lossy(&r.stderr).trim()
+        );
+        Ok(String::from_utf8(r.stdout)?)
+    }
+    fn montar(&self, dispositivo: &str, tipo: &str) -> Result<PathBuf> {
+        let punto = tempfile::Builder::new()
+            .prefix("forja-rescate-")
+            .tempdir()?
+            .keep();
+        let opciones = if tipo == "ntfs" {
+            "ro,nosuid,nodev,noexec,ro"
+        } else {
+            "ro,nosuid,nodev,noexec,noload"
+        };
+        let r = self.ejecutar(&[
+            "mount",
+            "-o",
+            opciones,
+            "--",
+            dispositivo,
+            punto.to_str().context("Ruta")?,
+        ]);
+        let r = if r.is_err() && tipo != "ntfs" {
+            self.ejecutar(&[
+                "mount",
+                "-o",
+                "ro,nosuid,nodev,noexec",
+                "--",
+                dispositivo,
+                punto.to_str().context("Ruta")?,
+            ])
+        } else {
+            r
+        };
+        if let Err(e) = r {
+            let _ = fs::remove_dir(&punto);
+            return Err(e);
+        }
+        Ok(punto)
+    }
+    fn desmontar(&self, punto: &Path) -> Result<()> {
+        self.ejecutar(&["umount", "--", punto.to_str().context("Ruta")?])?;
+        fs::remove_dir(punto)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tipo {
+    Linux { distro: String, gestor: String },
+    Windows { usuarios: Vec<String> },
+    HomeLinux { usuarios: Vec<String> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Particion {
+    pub dispositivo: String,
+    pub uuid: String,
+    pub sistema_archivos: String,
+    pub tamaño: u64,
+    pub libre: Option<u64>,
+    pub montada: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sistema {
+    pub particion: Particion,
+    pub tipo: Tipo,
+    pub nombre: String,
+    pub home_separado: Option<Particion>,
+    /// Bytes de datos de usuario estimados.
+    pub datos: u64,
+    pub usuarios: Vec<String>,
+}
+impl Sistema {
+    /// Formato del contrato `detectar --json`.
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::json!({"dispositivo": self.particion.dispositivo, "uuid": self.particion.uuid, "tipo": if matches!(self.tipo, Tipo::Windows { .. }) { "windows" } else { "linux" },
+            "nombre": self.nombre, "fs": self.particion.sistema_archivos, "home_separado": self.home_separado.as_ref().map(|h| &h.dispositivo), "tam_datos_bytes": self.datos, "usuarios": self.usuarios})
+    }
+}
+fn nombre_os(raiz: &Path, tipo: &Tipo) -> String {
+    match tipo {
+        Tipo::Windows { .. } => "Windows".into(),
+        _ => fs::read_to_string(raiz.join("etc/os-release"))
+            .or_else(|_| fs::read_to_string(raiz.join("usr/lib/os-release")))
+            .unwrap_or_default()
+            .lines()
+            .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+            .unwrap_or("Linux")
+            .trim_matches('"')
+            .into(),
+    }
+}
+/// Partición montada en /home según el fstab del sistema viejo.
+fn home_de(raiz: &Path, todas: &[Particion]) -> Option<Particion> {
+    let fstab = fs::read_to_string(raiz.join("etc/fstab")).ok()?;
+    let fuente = fstab.lines().map(str::split_whitespace).find_map(|mut c| {
+        let f = c.next()?;
+        (!f.starts_with('#') && c.next()? == "/home").then_some(f.to_owned())
+    })?;
+    todas
+        .iter()
+        .find(|p| {
+            fuente
+                .strip_prefix("UUID=")
+                .map_or(fuente == p.dispositivo, |u| u == p.uuid)
+        })
+        .cloned()
+}
+
+fn particiones(e: &dyn Entorno) -> Result<Vec<Particion>> {
+    let salida = e.ejecutar(&[
+        "lsblk",
+        "-P",
+        "-b",
+        "-o",
+        "PATH,UUID,FSTYPE,SIZE,FSAVAIL,MOUNTPOINT,TYPE",
+    ])?;
+    let mut v = vec![];
+    for l in salida.lines() {
+        let mut campos = std::collections::BTreeMap::new();
+        let mut resto = l.trim();
+        while let Some((k, r)) = resto.split_once("=\"") {
+            let (valor, r) = r.split_once('"').context("lsblk inválido")?;
+            campos.insert(k.trim(), valor.replace("\\x20", " "));
+            resto = r;
+        }
+        let campo = |k| campos.get(k).cloned().unwrap_or_default();
+        let fs = campo("FSTYPE");
+        if !matches!(campo("TYPE").as_str(), "part" | "lvm" | "crypt" | "md")
+            || !matches!(
+                fs.as_str(),
+                "ext4" | "ext3" | "ext2" | "btrfs" | "xfs" | "f2fs" | "ntfs" | "ntfs3"
+            )
+        {
+            continue;
+        }
+        v.push(Particion {
+            dispositivo: campo("PATH"),
+            uuid: campo("UUID"),
+            sistema_archivos: if fs == "ntfs3" { "ntfs".into() } else { fs },
+            tamaño: campo("SIZE").parse().unwrap_or(0),
+            libre: campo("FSAVAIL").parse().ok(),
+            montada: !campo("MOUNTPOINT").is_empty(),
+        });
+    }
+    Ok(v)
+}
+fn nombre_valido(s: &str) -> bool {
+    !s.is_empty() && s != "." && s != ".." && !s.contains('/') && !s.contains('\0')
+}
+fn usuarios(dir: &Path, excluir: &[&str]) -> Vec<String> {
+    let mut v: Vec<_> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| nombre_valido(n) && !excluir.iter().any(|x| x.eq_ignore_ascii_case(n)))
+        .collect();
+    v.sort();
+    v
+}
+const NO_USUARIOS: &[&str] = &[
+    "Public",
+    "Default",
+    "Default User",
+    "All Users",
+    "defaultuser0",
+    "WDAGUtilityAccount",
+    "lost+found",
+];
+fn hijo(base: &Path, nombre: &str) -> Option<PathBuf> {
+    fs::read_dir(base)
+        .ok()?
+        .flatten()
+        .find(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(nombre))
+        .map(|e| e.path())
+}
+fn clasificar(raiz: &Path) -> Option<Tipo> {
+    let os = fs::read_to_string(raiz.join("etc/os-release"))
+        .or_else(|_| fs::read_to_string(raiz.join("usr/lib/os-release")));
+    if let Ok(os) = os {
+        let distro = os
+            .lines()
+            .find_map(|l| l.strip_prefix("ID="))
+            .unwrap_or("linux")
+            .trim_matches('"')
+            .to_owned();
+        let gestor = [
+            ("var/lib/pacman/local", "pacman"),
+            ("var/lib/dpkg/status", "apt"),
+            ("var/lib/rpm", "rpm"),
+        ]
+        .iter()
+        .find(|(p, _)| raiz.join(p).exists())
+        .map_or("desconocido", |g| g.1)
+        .into();
+        return Some(Tipo::Linux { distro, gestor });
+    }
+    if hijo(raiz, "Windows")
+        .and_then(|w| hijo(&w, "System32"))
+        .is_some()
+    {
+        return Some(Tipo::Windows {
+            usuarios: hijo(raiz, "Users")
+                .map(|u| usuarios(&u, NO_USUARIOS))
+                .unwrap_or_default(),
+        });
+    }
+    if raiz.join("System/Library/CoreServices").exists() {
+        return None;
+    }
+    let us = usuarios(raiz, NO_USUARIOS);
+    (!us.is_empty()
+        && us.iter().all(|u| {
+            raiz.join(u).join(".bashrc").exists()
+                || raiz.join(u).join(".config").is_dir()
+                || raiz.join(u).join(".profile").exists()
+        }))
+    .then_some(Tipo::HomeLinux { usuarios: us })
+}
+fn con_montaje<T>(e: &dyn Entorno, p: &Particion, f: impl FnOnce(&Path) -> Result<T>) -> Result<T> {
+    let punto = e.montar(&p.dispositivo, &p.sistema_archivos)?;
+    let r = f(&punto);
+    let d = e.desmontar(&punto);
+    let v = r?;
+    d?;
+    Ok(v)
+}
+fn tamaño(p: &Path) -> u64 {
+    let Ok(m) = p.symlink_metadata() else {
+        return 0;
+    };
+    if m.is_dir() {
+        fs::read_dir(p)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| tamaño(&e.path()))
+            .sum()
+    } else if m.is_file() {
+        m.len()
+    } else {
+        0
+    }
+}
+
+/// Busca sistemas Linux y Windows con su /home separado. macOS y particiones sueltas se ignoran.
+pub fn detectar_en(e: &dyn Entorno) -> Result<Vec<Sistema>> {
+    let todas = particiones(e)?;
+    let mut v = vec![];
+    for p in todas.iter().filter(|p| !p.montada) {
+        let encontrado = con_montaje(e, p, |raiz| {
+            Ok(match clasificar(raiz) {
+                Some(Tipo::HomeLinux { .. }) | None => None,
+                Some(tipo) => {
+                    let home = home_de(raiz, &todas);
+                    let datos: u64 = rutas_datos(raiz, &tipo)
+                        .iter()
+                        .map(|(o, _)| tamaño(o))
+                        .sum();
+                    Some((nombre_os(raiz, &tipo), home, tipo, datos))
+                }
+            })
+        });
+        match encontrado {
+            Ok(Some((nombre, home, tipo, mut datos))) => {
+                let mut usuarios = match &tipo {
+                    Tipo::Windows { usuarios } => usuarios.clone(),
+                    _ => vec![],
+                };
+                if let Some(h) = home.as_ref().filter(|h| !h.montada) {
+                    if let Ok((us, d)) =
+                        con_montaje(e, h, |r| Ok((self::usuarios(r, NO_USUARIOS), tamaño(r))))
+                    {
+                        usuarios = us;
+                        datos += d;
+                    }
+                } else if matches!(tipo, Tipo::Linux { .. }) {
+                    usuarios =
+                        con_montaje(e, p, |r| Ok(self::usuarios(&r.join("home"), NO_USUARIOS)))?;
+                }
+                v.push(Sistema {
+                    particion: p.clone(),
+                    tipo,
+                    nombre,
+                    home_separado: home,
+                    datos,
+                    usuarios,
+                })
+            }
+            Ok(None) => {}
+            Err(err) => eprintln!("Omitido {}: {err:#}", p.dispositivo),
+        }
+    }
+    Ok(v)
+}
+pub fn detectar(json: bool) -> Result<()> {
+    let v = detectar_en(&Real)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::Value::Array(v.iter().map(Sistema::json).collect())
+        );
+        return Ok(());
+    }
+    for s in v {
+        println!(
+            "{}\t{}\t{}\t{} MiB de datos\t/home: {}",
+            s.particion.dispositivo,
+            s.particion.sistema_archivos,
+            s.nombre,
+            s.datos >> 20,
+            s.home_separado.map_or("-".into(), |h| h.dispositivo)
+        );
+    }
+    Ok(())
+}
+
+const WINDOWS: &[(&str, &str)] = &[
+    ("Documents", "Documentos"),
+    ("Pictures", "Imágenes"),
+    ("Desktop", "Escritorio"),
+    ("Downloads", "Descargas"),
+    ("Music", "Música"),
+    ("Videos", "Vídeos"),
+    ("Favorites", "Favoritos"),
+    (
+        "AppData/Roaming/Mozilla/Firefox/Profiles",
+        "Navegadores/Firefox",
+    ),
+    (
+        "AppData/Local/Google/Chrome/User Data",
+        "Navegadores/Chrome",
+    ),
+    ("AppData/Local/Microsoft/Edge/User Data", "Navegadores/Edge"),
+    (
+        "AppData/Local/BraveSoftware/Brave-Browser/User Data",
+        "Navegadores/Brave",
+    ),
+    ("AppData/Roaming/Microsoft/Windows/Themes", "Fondos"),
+];
+fn rutas_datos(raiz: &Path, tipo: &Tipo) -> Vec<(PathBuf, PathBuf)> {
+    match tipo {
+        Tipo::Windows { usuarios } => usuarios
+            .iter()
+            .flat_map(|u| {
+                WINDOWS.iter().filter_map(move |(o, d)| {
+                    let mut ruta = hijo(raiz, "Users")?.join(u);
+                    for parte in o.split('/') {
+                        ruta = hijo(&ruta, parte)?;
+                    }
+                    Some((ruta, Path::new("windows").join(u).join(d)))
+                })
+            })
+            .collect(),
+        Tipo::HomeLinux { usuarios } => usuarios
+            .iter()
+            .map(|u| (raiz.join(u), Path::new("home").join(u)))
+            .collect(),
+        Tipo::Linux { .. } => usuarios(&raiz.join("home"), &["lost+found"])
+            .into_iter()
+            .map(|u| (raiz.join("home").join(&u), Path::new("home").join(u)))
+            .chain(std::iter::once((raiz.join("root"), "root".into())))
+            .collect(),
+    }
+}
+fn descartar(p: &Path) -> bool {
+    p.iter().any(|s| {
+        matches!(
+            s.to_str(),
+            Some(
+                ".cache"
+                    | "Cache"
+                    | "cache2"
+                    | "Code Cache"
+                    | "GPUCache"
+                    | "ShaderCache"
+                    | "Service Worker"
+                    | "node_modules"
+                    | "target"
+                    | "__pycache__"
+                    | ".Trash"
+                    | "$Recycle.Bin"
+                    | "Temp"
+                    | "INetCache"
+                    | "lost+found"
+            )
+        )
+    }) || [
+        ".local/share/Trash",
+        ".local/share/containers",
+        ".local/share/docker",
+        ".var/app",
+    ]
+    .iter()
+    .any(|s| p.starts_with(s))
+        || matches!(
+            p.extension().and_then(|e| e.to_str()),
+            Some("log" | "tmp" | "pyc")
+        )
+}
+
+/// Paquetes o programas del sistema viejo con su equivalente Linux.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Programas {
+    pub arch: BTreeSet<String>,
+    pub flatpak: BTreeSet<String>,
+    pub forja_app: BTreeSet<String>,
+    pub sin_equivalente: BTreeSet<String>,
+}
+const EQUIVALENCIAS: &[(&str, &str, &str)] = &[
+    ("firefox", "arch", "firefox"),
+    ("chrome", "flatpak", "com.google.Chrome"),
+    ("edge", "flatpak", "com.microsoft.Edge"),
+    ("brave", "flatpak", "com.brave.Browser"),
+    ("vlc", "arch", "vlc"),
+    ("videolan", "arch", "vlc"),
+    ("gimp", "arch", "gimp"),
+    ("inkscape", "arch", "inkscape"),
+    ("libreoffice", "arch", "libreoffice-fresh"),
+    (
+        "microsoft office",
+        "flatpak",
+        "org.onlyoffice.desktopeditors",
+    ),
+    ("word", "flatpak", "org.onlyoffice.desktopeditors"),
+    ("excel", "flatpak", "org.onlyoffice.desktopeditors"),
+    ("thunderbird", "arch", "thunderbird"),
+    ("outlook", "arch", "thunderbird"),
+    ("7-zip", "arch", "7zip"),
+    ("winrar", "arch", "7zip"),
+    ("notepad++", "arch", "kate"),
+    ("visual studio code", "flatpak", "com.visualstudio.code"),
+    ("git", "arch", "git"),
+    ("python", "arch", "python"),
+    ("steam", "arch", "steam"),
+    ("discord", "flatpak", "com.discordapp.Discord"),
+    ("spotify", "flatpak", "com.spotify.Client"),
+    ("zoom", "flatpak", "us.zoom.Zoom"),
+    (
+        "teams",
+        "flatpak",
+        "com.github.IsmaelMartinez.teams_for_linux",
+    ),
+    ("slack", "flatpak", "com.slack.Slack"),
+    ("telegram", "flatpak", "org.telegram.desktop"),
+    ("obs studio", "arch", "obs-studio"),
+    ("audacity", "arch", "audacity"),
+    ("blender", "arch", "blender"),
+    ("krita", "arch", "krita"),
+    ("putty", "arch", "openssh"),
+    ("filezilla", "arch", "filezilla"),
+    ("keepass", "arch", "keepassxc"),
+    ("bitwarden", "flatpak", "com.bitwarden.desktop"),
+    ("adobe acrobat", "arch", "okular"),
+    ("anydesk", "flatpak", "com.anydesk.Anydesk"),
+];
+const RUIDO: &[&str] = &[
+    "Common Files",
+    "Windows Defender",
+    "Windows NT",
+    "WindowsApps",
+    "Microsoft.NET",
+    "Internet Explorer",
+    "Uninstall",
+    "Windows Mail",
+    "Windows Media Player",
+    "Windows Photo Viewer",
+    "ModifiableWindowsApps",
+    "Reference Assemblies",
+    "MSBuild",
+    "Microsoft Update Health Tools",
+    "Windows Sidebar",
+    "Windows Portable Devices",
+    "Windows Security",
+    "PackageManagement",
+    "WindowsPowerShell",
+    "Intel",
+    "NVIDIA Corporation",
+    "AMD",
+    "Realtek",
+    "Dell",
+];
+pub fn traducir_windows(nombre: &str, p: &mut Programas) {
+    let bajo = nombre.to_lowercase();
+    if RUIDO.iter().any(|r| bajo.contains(&r.to_lowercase()))
+        || bajo.contains("driver")
+        || bajo.contains("redistributable")
+        || bajo.contains("runtime")
+    {
+        return;
+    }
+    match EQUIVALENCIAS.iter().find(|(k, _, _)| bajo.contains(k)) {
+        Some((_, "arch", v)) => {
+            p.arch.insert((*v).into());
+        }
+        Some((_, _, v)) => {
+            p.flatpak.insert((*v).into());
+        }
+        None => {
+            p.sin_equivalente.insert(nombre.into());
+        }
+    }
+}
+fn programas(raiz: &Path, tipo: &Tipo) -> Programas {
+    let mut p = Programas::default();
+    match tipo {
+        Tipo::Windows { usuarios } => {
+            let mut nombres = BTreeSet::new();
+            for carpeta in ["Program Files", "Program Files (x86)"] {
+                if let Some(d) = hijo(raiz, carpeta) {
+                    nombres.extend(usuarios_todos(&d));
+                }
+            }
+            let menus = std::iter::once(
+                [
+                    "ProgramData",
+                    "Microsoft",
+                    "Windows",
+                    "Start Menu",
+                    "Programs",
+                ].to_vec(),
+            )
+            .chain(usuarios.iter().map(|u| {
+                vec![
+                    "Users",
+                    u.as_str(),
+                    "AppData",
+                    "Roaming",
+                    "Microsoft",
+                    "Windows",
+                    "Start Menu",
+                    "Programs",
+                ]
+            }));
+            for partes in menus {
+                let mut d = Some(raiz.to_owned());
+                for x in partes {
+                    d = d.and_then(|d| hijo(&d, x));
+                }
+                if let Some(d) = d {
+                    accesos(&d, &mut nombres, 0);
+                }
+            }
+            for n in nombres {
+                traducir_windows(&n, &mut p);
+            }
+        }
+        Tipo::Linux { gestor, distro } => {
+            let explicitos = match gestor.as_str() {
+                "pacman" => pacman(raiz),
+                "apt" => apt(raiz),
+                _ => {
+                    p.sin_equivalente.insert(format!("Paquetes {gestor} de {distro}: usa forja-migrar exportar en el sistema viejo"));
+                    vec![]
+                }
+            };
+            for n in explicitos {
+                if n.contains("ucode")
+                    || n.contains("microcode")
+                    || n.contains("nvidia")
+                    || n.starts_with("linux")
+                    || n.starts_with("firmware")
+                {
+                    continue;
+                }
+                if gestor == "pacman" {
+                    p.arch.insert(n);
+                } else if let Some((_, _, v)) = EQUIVALENCIAS
+                    .iter()
+                    .find(|(k, t, _)| *t == "arch" && *k == n)
+                {
+                    p.arch.insert((*v).into());
+                } else {
+                    p.forja_app.insert(n);
+                }
+            }
+        }
+        Tipo::HomeLinux { .. } => {}
+    }
+    p
+}
+fn usuarios_todos(d: &Path) -> Vec<String> {
+    usuarios(d, &[])
+}
+fn accesos(d: &Path, v: &mut BTreeSet<String>, nivel: u8) {
+    if nivel > 3 {
+        return;
+    }
+    for e in fs::read_dir(d).into_iter().flatten().flatten() {
+        let ruta = e.path();
+        if e.file_type().is_ok_and(|t| t.is_dir()) {
+            accesos(&ruta, v, nivel + 1);
+        } else if ruta
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("lnk"))
+        {
+            if let Some(s) = ruta.file_stem().and_then(|s| s.to_str()) {
+                v.insert(s.into());
+            }
+        }
+    }
+}
+fn pacman(raiz: &Path) -> Vec<String> {
+    let mut v = vec![];
+    for e in fs::read_dir(raiz.join("var/lib/pacman/local"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let Ok(desc) = fs::read_to_string(e.path().join("desc")) else {
+            continue;
+        };
+        let mut lineas = desc.lines();
+        let (mut nombre, mut dependencia) = (None, false);
+        while let Some(l) = lineas.next() {
+            match l {
+                "%NAME%" => nombre = lineas.next(),
+                "%REASON%" => dependencia = lineas.next() == Some("1"),
+                _ => {}
+            }
+        }
+        if let Some(n) = nombre.filter(|_| !dependencia) {
+            v.push(n.to_owned());
+        }
+    }
+    v.sort();
+    v
+}
+fn apt(raiz: &Path) -> Vec<String> {
+    let automaticos: BTreeSet<String> =
+        fs::read_to_string(raiz.join("var/lib/apt/extended_states"))
+            .unwrap_or_default()
+            .split("\n\n")
+            .filter(|b| b.contains("Auto-Installed: 1"))
+            .filter_map(|b| b.lines().find_map(|l| l.strip_prefix("Package: ")))
+            .map(String::from)
+            .collect();
+    let mut v: Vec<String> = fs::read_to_string(raiz.join("var/lib/dpkg/status"))
+        .unwrap_or_default()
+        .split("\n\n")
+        .filter(|b| {
+            b.contains("Status: install ok installed")
+                && !b.contains("Priority: required")
+                && !b.contains("Priority: important")
+        })
+        .filter_map(|b| b.lines().find_map(|l| l.strip_prefix("Package: ")))
+        .filter(|p| !automaticos.contains(*p))
+        .map(String::from)
+        .collect();
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// Dónde guardar los datos mientras se instala.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Estrategia {
+    ConservarHome { particion: String },
+    EncogerYCopiar { bytes: u64 },
+    Usb { destino: PathBuf },
+    InstalarAlLado,
+}
+/// Elige en orden: /home separado, espacio liberable, USB y, si nada cabe, instalación paralela.
+pub fn planificar(
+    sistema: &Sistema,
+    home_separado: Option<&Particion>,
+    liberable: u64,
+    usb: Option<(&Path, u64)>,
+) -> Estrategia {
+    let necesario = sistema.datos + sistema.datos / 10 + (64 << 20);
+    if let Some(h) = home_separado {
+        return Estrategia::ConservarHome {
+            particion: h.dispositivo.clone(),
+        };
+    }
+    if liberable >= necesario {
+        return Estrategia::EncogerYCopiar { bytes: necesario };
+    }
+    match usb {
+        Some((p, libre)) if libre >= necesario => Estrategia::Usb {
+            destino: p.to_owned(),
+        },
+        _ => Estrategia::InstalarAlLado,
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entrada {
+    pub ruta: PathBuf,
+    pub sha256: [u8; 32],
+    pub bytes: u64,
+}
+/// Resultado de un rescate. Solo [`verificar`] lo marca como verificado.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Informe {
+    pub sistema: Tipo,
+    pub destino: PathBuf,
+    pub entradas: Vec<Entrada>,
+    pub programas: Programas,
+    pub omitidos: Vec<String>,
+    verificado: bool,
+}
+impl Informe {
+    pub fn verificado(&self) -> bool {
+        self.verificado
+    }
+    pub fn bytes(&self) -> u64 {
+        self.entradas.iter().map(|e| e.bytes).sum()
+    }
+}
+
+fn seguro(base: &Path, rel: &Path) -> Result<PathBuf> {
+    let mut r = base.to_owned();
+    for c in rel.components() {
+        ensure!(
+            matches!(c, Component::Normal(_)),
+            "Ruta inválida {}",
+            rel.display()
+        );
+        r.push(c);
+        ensure!(!r.is_symlink(), "Enlace en destino {}", r.display());
+    }
+    Ok(r)
+}
+fn copiar_arbol(origen: &Path, destino: &Path, rel: &Path, informe: &mut Informe) -> Result<()> {
+    let actual = origen.join(rel);
+    let entradas = match fs::read_dir(&actual) {
+        Ok(e) => e,
+        Err(e) => {
+            informe.omitidos.push(format!("{}: {e}", actual.display()));
+            return Ok(());
+        }
+    };
+    let dir = seguro(destino, rel)?;
+    fs::create_dir_all(&dir)?;
+    let modo = actual
+        .metadata()
+        .map(|m| m.permissions().mode() & 0o777)
+        .unwrap_or(0o700)
+        | 0o700;
+    fs::set_permissions(&dir, fs::Permissions::from_mode(modo))?;
+    let mut lista: Vec<_> = entradas.collect::<std::io::Result<_>>()?;
+    lista.sort_by_key(|e| e.file_name());
+    for e in lista {
+        let r = rel.join(e.file_name());
+        if descartar(&r) {
+            continue;
+        }
+        let tipo = e.file_type()?;
+        if tipo.is_dir() {
+            copiar_arbol(origen, destino, &r, informe)?;
+            continue;
+        }
+        if !tipo.is_file() {
+            informe
+                .omitidos
+                .push(format!("No regular: {}", e.path().display()));
+            continue;
+        }
+        let mut f = match fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0o400000)
+            .open(e.path())
+        {
+            Ok(f) => f,
+            Err(err) => {
+                informe
+                    .omitidos
+                    .push(format!("{}: {err}", e.path().display()));
+                continue;
+            }
+        };
+        let modo = f.metadata()?.permissions().mode() & 0o777;
+        let ruta = seguro(destino, &r)?;
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&ruta)
+            .with_context(|| format!("Ya existe {}", ruta.display()))?;
+        let mut hash = Sha256::new();
+        let mut buf = vec![0; 1 << 20];
+        let mut bytes = 0;
+        loop {
+            let n = f.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buf[..n]);
+            out.write_all(&buf[..n])?;
+            bytes += n as u64;
+        }
+        out.sync_all()?;
+        fs::set_permissions(&ruta, fs::Permissions::from_mode(modo))?;
+        informe.entradas.push(Entrada {
+            ruta: ruta.strip_prefix(&informe.destino)?.to_owned(),
+            sha256: hash.finalize().into(),
+            bytes,
+        });
+    }
+    Ok(())
+}
+fn hash(p: &Path) -> Result<[u8; 32]> {
+    let mut f = fs::File::open(p)?;
+    let mut h = Sha256::new();
+    std::io::copy(&mut f, &mut h)?;
+    Ok(h.finalize().into())
+}
+pub const MANIFIESTO: &str = "MANIFIESTO.sha256";
+/// Relee el destino y comprueba cada SHA-256. Sin esto no se autoriza formatear.
+pub fn verificar(informe: &mut Informe) -> Result<()> {
+    informe.verificado = false;
+    for e in &informe.entradas {
+        ensure!(
+            hash(&seguro(&informe.destino, &e.ruta)?)? == e.sha256,
+            "Hash distinto en {}",
+            e.ruta.display()
+        );
+    }
+    let mut manifiesto = String::new();
+    for e in &informe.entradas {
+        manifiesto += &format!(
+            "{}  {}\n",
+            e.sha256
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>(),
+            e.ruta.display()
+        );
+    }
+    let ruta = informe.destino.join(MANIFIESTO);
+    fs::write(&ruta, manifiesto)?;
+    fs::File::open(&ruta)?.sync_all()?;
+    informe.verificado = true;
+    Ok(())
+}
+
+/// Comprueba un directorio rescatado contra su MANIFIESTO.sha256.
+pub fn verificar_directorio(dir: &Path) -> Result<usize> {
+    let texto =
+        fs::read_to_string(dir.join(MANIFIESTO)).with_context(|| format!("Falta {MANIFIESTO}"))?;
+    let mut n = 0;
+    for l in texto.lines() {
+        let (suma, ruta) = l.split_once("  ").context("Manifiesto inválido")?;
+        ensure!(suma.len() == 64, "Hash inválido");
+        let calculado: String = hash(&seguro(dir, Path::new(ruta))?)?
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        ensure!(calculado == suma, "Hash distinto en {ruta}");
+        n += 1;
+    }
+    ensure!(n > 0, "Manifiesto vacío");
+    Ok(n)
+}
+fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe) -> Result<()> {
+    for (o, d) in rutas_datos(raiz, tipo) {
+        if o.is_dir() {
+            let dst = seguro(destino, &d)?;
+            ensure!(!dst.exists(), "Destino duplicado {}", d.display());
+            copiar_arbol(&o, &dst, Path::new(""), informe)?;
+        }
+    }
+    Ok(())
+}
+fn guardar(destino: &Path, nombre: &str, datos: &[u8], informe: &mut Informe) -> Result<()> {
+    let ruta = seguro(destino, Path::new(nombre))?;
+    fs::create_dir_all(ruta.parent().context("ruta")?)?;
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&ruta)?;
+    f.write_all(datos)?;
+    f.sync_all()?;
+    informe.entradas.push(Entrada {
+        ruta: nombre.into(),
+        sha256: Sha256::digest(datos).into(),
+        bytes: datos.len() as u64,
+    });
+    Ok(())
+}
+
+/// Monta `origen` (y su /home separado) en solo lectura, copia y verifica.
+/// Error = abortar: no se ha tocado el disco de origen. Con `simular` solo analiza.
+pub fn rescatar_en(
+    e: &dyn Entorno,
+    origen: &str,
+    destino: &Path,
+    simular: bool,
+) -> Result<Informe> {
+    let todas = particiones(e)?;
+    let p = todas
+        .iter()
+        .find(|p| p.dispositivo == origen || (!p.uuid.is_empty() && p.uuid == origen))
+        .with_context(|| format!("No se encontró la partición {origen}"))?
+        .clone();
+    ensure!(
+        !p.montada,
+        "{origen} está montada: desmóntala antes del rescate"
+    );
+    if !simular {
+        fs::create_dir_all(destino)?;
+    }
+    let destino = if simular {
+        destino.to_owned()
+    } else {
+        destino.canonicalize()?
+    };
+    if !simular {
+        ensure!(
+            fs::read_dir(&destino)?.next().is_none(),
+            "El destino {} debe estar vacío",
+            destino.display()
+        );
+    }
+    let (tipo, programas, home, nombre) = con_montaje(e, &p, |raiz| {
+        ensure!(
+            simular || !destino.starts_with(raiz.canonicalize()?),
+            "El destino está dentro del origen"
+        );
+        let tipo = match clasificar(raiz) {
+            Some(t @ (Tipo::Linux { .. } | Tipo::Windows { .. })) => t,
+            _ => bail!("{origen} no contiene un sistema Linux o Windows"),
+        };
+        Ok((
+            tipo.clone(),
+            programas(raiz, &tipo),
+            home_de(raiz, &todas),
+            nombre_os(raiz, &tipo),
+        ))
+    })?;
+    let mut informe = Informe {
+        sistema: tipo.clone(),
+        destino: destino.clone(),
+        entradas: vec![],
+        programas,
+        omitidos: vec![],
+        verificado: false,
+    };
+    if simular {
+        informe.omitidos.push("Simulación: no se copió nada".into());
+        return Ok(informe);
+    }
+    con_montaje(e, &p, |raiz| {
+        copiar_datos(raiz, &tipo, &destino, &mut informe)?;
+        if let Tipo::Linux { .. } = tipo {
+            for o in [
+                "etc/fstab",
+                "etc/hostname",
+                "etc/locale.conf",
+                "etc/vconsole.conf",
+                "etc/locale.gen",
+            ] {
+                if let Ok(d) = fs::read(raiz.join(o)) {
+                    guardar(&destino, &format!("sistema/{}", &o[4..]), &d, &mut informe)?;
+                }
+            }
+        }
+        Ok(())
+    })?;
+    if let Some(h) = home.as_ref() {
+        ensure!(
+            !h.montada,
+            "El /home separado {} está montado",
+            h.dispositivo
+        );
+        con_montaje(e, h, |raiz| {
+            ensure!(
+                !destino.starts_with(raiz.canonicalize()?),
+                "El destino está dentro del /home de origen"
+            );
+            let us = usuarios(raiz, NO_USUARIOS);
+            copiar_datos(
+                raiz,
+                &Tipo::HomeLinux { usuarios: us },
+                &destino,
+                &mut informe,
+            )
+        })?;
+    }
+    let mut texto = String::new();
+    for (k, v) in [
+        ("arch", &informe.programas.arch),
+        ("flatpak", &informe.programas.flatpak),
+        ("forja-app", &informe.programas.forja_app),
+        ("sin-equivalente", &informe.programas.sin_equivalente),
+    ] {
+        for n in v {
+            texto += &format!("{k}\t{n}\n");
+        }
+    }
+    guardar(&destino, "programas.tsv", texto.as_bytes(), &mut informe)?;
+    let json = serde_json::json!({"origen": p.dispositivo, "uuid": p.uuid, "nombre": nombre, "tipo": if matches!(tipo, Tipo::Windows { .. }) { "windows" } else { "linux" }, "home_separado": home.map(|h| h.dispositivo),
+        "archivos": informe.entradas.len() + 1, "bytes": informe.bytes(), "omitidos": informe.omitidos,
+        "programas": {"arch": informe.programas.arch, "flatpak": informe.programas.flatpak, "forja_app": informe.programas.forja_app, "sin_equivalente": informe.programas.sin_equivalente}});
+    guardar(
+        &destino,
+        "rescate.json",
+        serde_json::to_string_pretty(&json)?.as_bytes(),
+        &mut informe,
+    )?;
+    verificar(&mut informe)?;
+    ensure!(
+        verificar_directorio(&destino)? == informe.entradas.len(),
+        "Manifiesto incompleto"
+    );
+    Ok(informe)
+}
+pub fn rescatar(origen: &str, destino: &Path, json: bool, simular: bool) -> Result<()> {
+    let i = rescatar_en(&Real, origen, destino, simular)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"verificado": i.verificado(), "simulado": simular, "archivos": i.entradas.len(), "bytes": i.bytes(), "destino": i.destino, "omitidos": i.omitidos})
+        );
+        return Ok(());
+    }
+    println!(
+        "{} {} archivos ({} MiB) en {}",
+        if simular {
+            "Se copiarían"
+        } else {
+            "Copiados y verificados"
+        },
+        i.entradas.len(),
+        i.bytes() >> 20,
+        i.destino.display()
+    );
+    for (k, v) in [
+        ("pacman", &i.programas.arch),
+        ("flatpak", &i.programas.flatpak),
+        ("forja-app", &i.programas.forja_app),
+        ("sin equivalente", &i.programas.sin_equivalente),
+    ] {
+        if !v.is_empty() {
+            println!("{k}: {}", v.iter().cloned().collect::<Vec<_>>().join(", "));
+        }
+    }
+    for o in &i.omitidos {
+        println!("Omitido: {o}");
+    }
+    Ok(())
+}
+
+/// Prueba de que una copia verificada existe. Solo se obtiene con [`autorizar_formateo`].
+#[derive(Debug)]
+pub struct PermisoFormateo {
+    pub particion: String,
+}
+/// Regla dura: vuelve a comprobar todos los hashes justo antes de formatear.
+pub fn autorizar_formateo(informe: &mut Informe, particion: &str) -> Result<PermisoFormateo> {
+    ensure!(
+        informe.verificado,
+        "Copia sin verificar: no se puede formatear"
+    );
+    if let Err(e) = verificar(informe) {
+        informe.verificado = false;
+        return Err(e.context("Verificación fallida: no se formatea"));
+    }
+    ensure!(!informe.entradas.is_empty(), "Copia vacía: no se formatea");
+    Ok(PermisoFormateo {
+        particion: particion.into(),
+    })
+}
+
+#[cfg(test)]
+mod pruebas_rescate;

@@ -216,3 +216,67 @@ fn aborta_antes_de_mutar_si_hay_enlaces_o_corrupcion() -> Result<()> {
     .is_err());
     Ok(())
 }
+#[test]
+fn importa_rescate_windows_con_dueño_y_respaldo() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let dir = t.path().join("rescate");
+    for (p, d) in [
+        ("windows/Pepe Pérez/Documentos/carta.docx", "carta"),
+        ("windows/Pepe Pérez/Fondos/f", "fondo"),
+        ("home/ana/.bashrc", "nuevo"),
+        ("home/nadie/x", "x"),
+        ("sistema/fstab", "x"),
+    ] {
+        archivo(&dir, p, d);
+    }
+    archivo(
+        &dir,
+        "programas.tsv",
+        "arch\tvlc\nflatpak\tcom.spotify.Client\nsin-equivalente\tRaro\n",
+    );
+    let mut m = String::new();
+    for p in [
+        "windows/Pepe Pérez/Documentos/carta.docx",
+        "windows/Pepe Pérez/Fondos/f",
+        "home/ana/.bashrc",
+        "home/nadie/x",
+        "sistema/fstab",
+        "programas.tsv",
+    ] {
+        m += &format!("{}  {p}\n", forja_migrar_hash(&dir.join(p)));
+    }
+    fs::write(dir.join(forja_migrar::MANIFIESTO), m)?;
+    let d = raiz(&t.path().join("nuevo"));
+    archivo(&d.hogar, ".bashrc", "skel");
+    let ordenes = RefCell::new(vec![]);
+    let run = |a: &[&str]| {
+        ordenes.borrow_mut().push(a.join(" "));
+        Ok(String::new())
+    };
+    restaurar::importar_rescate(&d, &run, &dir, true)?;
+    assert!(!d.hogar.join("Documentos").exists());
+    restaurar::importar_rescate(&d, &run, &dir, false)?;
+    assert_eq!(
+        fs::read_to_string(d.hogar.join("Documentos/carta.docx"))?,
+        "carta"
+    );
+    assert!(d.hogar.join("Imágenes/Fondos/f").exists());
+    assert_eq!(fs::read_to_string(d.hogar.join(".bashrc"))?, "nuevo");
+    assert_eq!(
+        fs::read_to_string(d.hogar.join(".bashrc.forja-anterior"))?,
+        "skel"
+    );
+    assert_eq!(d.hogar.join("Documentos").metadata()?.mode() & 0o777, 0o700);
+    assert!(!d.sistema.join("home/nadie").exists());
+    assert!(ordenes.borrow().join("\n").contains("-- vlc"));
+    fs::write(dir.join("home/ana/.bashrc"), "malo")?;
+    assert!(restaurar::importar_rescate(&d, &|_| panic!(), &dir, false).is_err());
+    Ok(())
+}
+fn forja_migrar_hash(p: &Path) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(fs::read(p).unwrap())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
