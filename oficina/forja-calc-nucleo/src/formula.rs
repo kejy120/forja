@@ -30,6 +30,26 @@ fn leer(h: &Hoja, p: Pos) -> Res<Valor> {
         v => Ok(v),
     }
 }
+// Evita que una cadena de referencias duplique el texto sin límite.
+#[derive(Default)]
+struct Concatenacion {
+    texto: String,
+    caracteres: usize,
+}
+impl Concatenacion {
+    fn agregar(&mut self, valor: Valor) -> Res<()> {
+        let texto = match valor {
+            Texto(s) => s,
+            otro => otro.to_string(),
+        };
+        self.caracteres += texto.chars().count();
+        if self.caracteres > 32_767 {
+            return Err(MAL);
+        }
+        self.texto.push_str(&texto);
+        Ok(())
+    }
+}
 impl Expr {
     pub(super) fn eval(&self, h: &Hoja) -> Res<Valor> {
         match self {
@@ -41,7 +61,12 @@ impl Expr {
                 let a = a.eval(h)?;
                 let b = b.eval(h)?;
                 match op.as_str() {
-                    "&" => return Ok(Texto(format!("{a}{b}"))),
+                    "&" => {
+                        let mut salida = Concatenacion::default();
+                        salida.agregar(a)?;
+                        salida.agregar(b)?;
+                        return Ok(Texto(salida.texto));
+                    }
                     "=" => return Ok(Booleano(a == b)),
                     "<>" => return Ok(Booleano(a != b)),
                     _ => {}
@@ -73,14 +98,26 @@ impl Expr {
             }
             Self::Funcion(f, args) => {
                 let mut vals = Vec::new();
+                let mut texto =
+                    matches!(f.as_str(), "CONCATENATE" | "CONCAT").then(Concatenacion::default);
+                let mut agregar = |v| match &mut texto {
+                    Some(s) => s.agregar(v),
+                    None => {
+                        vals.push(v);
+                        Ok(())
+                    }
+                };
                 for a in args {
                     if let Self::Rango(ps) = a {
                         for p in ps {
-                            vals.push(leer(h, *p)?);
+                            agregar(leer(h, *p)?)?;
                         }
                     } else {
-                        vals.push(a.eval(h)?);
+                        agregar(a.eval(h)?)?;
                     }
+                }
+                if let Some(s) = texto {
+                    return Ok(Texto(s.texto));
                 }
                 let ns = vals
                     .iter()
@@ -96,9 +133,6 @@ impl Expr {
                             return Err("#DIV/0!");
                         }
                         ns.sum::<f64>() / n as f64
-                    }
-                    "CONCATENATE" | "CONCAT" => {
-                        return Ok(Texto(vals.iter().map(ToString::to_string).collect()))
                     }
                     _ => return Err("#NOMBRE?"),
                 })

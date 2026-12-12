@@ -54,3 +54,19 @@ fn quitar_dependencia() {
     assert_eq!(h.valor("A1"), Valor::Numero(5.));
     assert_eq!(direccion(1048575, 16383), "XFD1048576");
 }
+
+#[test]
+fn limita_expansion_de_texto_en_operadores_y_rangos() {
+    let mut h = Hoja::default();
+    h.editar("A1", &"á".repeat(16384)).unwrap();
+    h.editar("A2", "=A1").unwrap();
+    for formula in ["=A1&A1", "=CONCATENAR(A1:A2)", "=CONCAT(A1;A2)"] {
+        h.editar("B1", formula).unwrap();
+        assert!(
+            matches!(h.valor("B1"), Valor::Error("#VALOR!")),
+            "{formula}"
+        );
+    }
+    h.editar("A1", &"á".repeat(16383)).unwrap();
+    assert_eq!(h.valor("B1").to_string().chars().count(), 32766);
+}
