@@ -1,0 +1,207 @@
+use anyhow::{ensure, Context, Result};
+use clap::{Parser, Subcommand};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeSet as Set,
+    env, fs,
+    io::{Read, Write},
+    path::{Component, Path, PathBuf},
+    process::Command,
+};
+mod flujo;
+mod inventario;
+use flujo::{enviar, exportar};
+#[cfg(test)]
+mod pruebas;
+mod restaurar;
+
+#[derive(Parser)]
+#[command(
+    about = "Migra ajustes y aplicaciones. Protege el archivo: puede contener secretos. Importa solo copias de confianza."
+)]
+struct Cli {
+    #[command(subcommand)]
+    accion: Accion,
+}
+#[derive(Subcommand)]
+enum Accion {
+    Exportar {
+        #[arg(long, default_value = "forja.tar.zst")]
+        salida: PathBuf,
+        /// Protege con una contraseña solicitada por GPG.
+        #[arg(long)]
+        cifrar: bool,
+        #[command(flatten)]
+        opciones: Opciones,
+    },
+    /// Transmite directamente al receptor por SSH.
+    Enviar {
+        destino: String,
+        #[command(flatten)]
+        opciones: Opciones,
+        #[arg(long)]
+        simular: bool,
+    },
+    /// Consume la copia zstd desde la entrada estándar.
+    Recibir {
+        #[arg(long)]
+        simular: bool,
+    },
+    Importar {
+        archivo: PathBuf,
+        #[arg(long)]
+        simular: bool,
+    },
+}
+#[derive(Default, clap::Args)]
+struct Opciones {
+    /// Conserva dotfiles sin documentos, perfiles privados ni claves.
+    #[arg(long)]
+    sin_datos: bool,
+    /// Solo ajustes, sin reinstalar paquetes ni habilitar servicios.
+    #[arg(long)]
+    solo_config: bool,
+    /// Glob relativo al hogar, a la raíz o al nombre. Repetible.
+    #[arg(long, value_name = "PATRÓN")]
+    excluir: Vec<glob::Pattern>,
+}
+#[derive(Default, Serialize, Deserialize, Debug)]
+struct Inventario {
+    version: u8,
+    solo_config: bool,
+    origen: String,
+    arch: Set<String>,
+    aur: Set<String>,
+    flatpak: Set<String>,
+    apps: Set<(String, String)>,
+    cajas: Set<(String, String)>,
+    servicios: Set<String>,
+    omitidos: Vec<String>,
+}
+struct Rutas {
+    sistema: PathBuf,
+    hogar: PathBuf,
+    forja: PathBuf,
+}
+type Ejecutar<'a> = dyn Fn(&[&str]) -> Result<String> + 'a;
+fn sistema(args: &[&str]) -> Result<String> {
+    let r = Command::new(args[0])
+        .args(&args[1..])
+        .env("LC_ALL", "C")
+        .output()
+        .with_context(|| args[0].to_owned())?;
+    ensure!(
+        r.status.success(),
+        "{}: {}",
+        args[0],
+        String::from_utf8_lossy(&r.stderr)
+    );
+    Ok(String::from_utf8(r.stdout)?)
+}
+fn nombre(s: &str) -> bool {
+    !s.is_empty()
+        && !s.starts_with(['-', '.'])
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._+@-".contains(&b))
+}
+fn permitido(p: &Path) -> bool {
+    p.components().all(|c| matches!(c, Component::Normal(_)))
+        && !p.iter().any(|s| {
+            matches!(
+                s.to_str(),
+                Some(
+                    ".cache"
+                        | "Cache"
+                        | "Code Cache"
+                        | "GPUCache"
+                        | "cache2"
+                        | "node_modules"
+                        | "target"
+                        | "__pycache__"
+                        | ".Trash"
+                        | ".pytest_cache"
+                        | ".mypy_cache"
+                        | ".gradle-cache"
+                )
+            )
+        })
+        && ![
+            ".local/share/Trash",
+            ".local/share/containers",
+            ".local/share/docker",
+            ".local/share/flatpak/runtime",
+            ".cargo/registry",
+            ".npm/_cacache",
+            ".local/state/log",
+            ".rustup/tmp",
+        ]
+        .iter()
+        .any(|s| p.starts_with(s))
+        && !matches!(
+            p.extension().and_then(|s| s.to_str()),
+            Some("log" | "tmp" | "pyc")
+        )
+}
+fn etc(p: &Path) -> bool {
+    permitido(p)
+        && p.starts_with("etc")
+        && p.components().count() > 1
+        && !matches!(
+            p.iter().nth(1).and_then(|s| s.to_str()),
+            Some(
+                "fstab"
+                    | "crypttab"
+                    | "machine-id"
+                    | "hostname"
+                    | "passwd"
+                    | "shadow"
+                    | "group"
+                    | "gshadow"
+                    | "sudoers"
+                    | "sudoers.d"
+                    | "ssh"
+                    | "ssl"
+                    | "NetworkManager"
+                    | "mkinitcpio.conf"
+                    | "modprobe.d"
+                    | "X11"
+                    | "pacman.d"
+            )
+        )
+}
+fn seguro(base: &Path, p: &Path) -> Result<PathBuf> {
+    let mut ruta = base.to_owned();
+    for c in p.components() {
+        ensure!(matches!(c, Component::Normal(_)), "Ruta inválida");
+        ruta.push(c);
+        ensure!(!ruta.is_symlink(), "Enlace: {}", ruta.display());
+    }
+    Ok(ruta)
+}
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let hogar = PathBuf::from(env::var_os("HOME").context("Falta HOME")?);
+    let r = Rutas {
+        sistema: "/".into(),
+        forja: env::var_os("FORJA_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| hogar.clone()),
+        hogar,
+    };
+    match cli.accion {
+        Accion::Exportar {
+            salida,
+            cifrar,
+            opciones,
+        } => exportar(&r, &sistema, &salida, &opciones, cifrar),
+        Accion::Enviar {
+            destino,
+            opciones,
+            simular,
+        } => enviar(&r, &sistema, &destino, &opciones, simular),
+        Accion::Recibir { simular } => restaurar::importar(&r, &sistema, None, simular),
+        Accion::Importar { archivo, simular } => {
+            restaurar::importar(&r, &sistema, Some(&archivo), simular)
+        }
+    }
+}
