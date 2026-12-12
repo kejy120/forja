@@ -1,0 +1,7 @@
+[licenses]
+allow = ["Apache-2.0", "MIT", "Unicode-3.0"]
+
+# Las utilidades internas sin licencia publicada no se distribuyen en crates.io.
+# La comprobación de licencias se mantiene para todas las dependencias externas.
+[licenses.private]
+ignore = true
