@@ -8,3 +8,10 @@ allow = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0", "ISC", "MIT", 
 # propia hasta que el proyecto adopte una.
 [licenses.private]
 ignore = true
+
+[advisories]
+# ttf-parser 0.25.1 llega por iced (cosmic-text/fontdb, ab_glyph) y no tiene
+# versión parcheada. El instalador solo carga Fira Sans embebida y fuentes del
+# sistema de la ISO, nunca archivos de fuente aportados por el usuario.
+# Revisar el 2027-03-12 o antes si sale un parche.
+ignore = [{ id = "RUSTSEC-2026-0192", reason = "sin parche; solo fuentes embebidas y del sistema, revisar 2027-03-12" }]
