@@ -1,0 +1,24 @@
+[[paquetes]]
+nombre = "nano"
+origen = "repo"
+descripcion = "Editor de texto sencillo"
+
+[[paquetes]]
+nombre = "less"
+origen = "repo"
+descripcion = "Paginación de texto"
+
+[[paquetes]]
+nombre = "man-db"
+origen = "repo"
+descripcion = "Consulta de manuales"
+
+[[paquetes]]
+nombre = "man-pages"
+origen = "repo"
+descripcion = "Manuales del sistema"
+
+[[paquetes]]
+nombre = "htop"
+origen = "repo"
+descripcion = "Monitor de procesos"

@@ -1,0 +1,34 @@
+[[paquetes]]
+nombre = "tor"
+origen = "repo"
+descripcion = "Servicio y cliente Tor"
+
+[[paquetes]]
+nombre = "torsocks"
+origen = "repo"
+descripcion = "Enrutamiento de aplicaciones por Tor"
+
+[[paquetes]]
+nombre = "wireguard-tools"
+origen = "repo"
+descripcion = "Cliente y configuración WireGuard"
+
+[[paquetes]]
+nombre = "openvpn"
+origen = "repo"
+descripcion = "Cliente OpenVPN"
+
+[[paquetes]]
+nombre = "cryptsetup"
+origen = "repo"
+descripcion = "Cifrado de unidades"
+
+[[paquetes]]
+nombre = "age"
+origen = "repo"
+descripcion = "Cifrado de archivos"
+
+[[paquetes]]
+nombre = "keepassxc"
+origen = "repo"
+descripcion = "Gestión de contraseñas"

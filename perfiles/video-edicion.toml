@@ -1,0 +1,24 @@
+[[paquetes]]
+nombre = "kdenlive"
+origen = "repo"
+descripcion = "Edición de vídeo"
+
+[[paquetes]]
+nombre = "shotcut"
+origen = "repo"
+descripcion = "Editor de vídeo multipista"
+
+[[paquetes]]
+nombre = "ffmpeg"
+origen = "repo"
+descripcion = "Procesamiento multimedia"
+
+[[paquetes]]
+nombre = "handbrake"
+origen = "repo"
+descripcion = "Conversión de vídeo"
+
+[[paquetes]]
+nombre = "mediainfo"
+origen = "repo"
+descripcion = "Información de pistas y códecs"

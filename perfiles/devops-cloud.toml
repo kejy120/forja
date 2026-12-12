@@ -1,0 +1,44 @@
+[[paquetes]]
+nombre = "podman"
+origen = "repo"
+descripcion = "Contenedores OCI"
+
+[[paquetes]]
+nombre = "buildah"
+origen = "repo"
+descripcion = "Construcción de imágenes OCI"
+
+[[paquetes]]
+nombre = "skopeo"
+origen = "repo"
+descripcion = "Gestión de registros OCI"
+
+[[paquetes]]
+nombre = "kubectl"
+origen = "repo"
+descripcion = "Cliente de Kubernetes"
+
+[[paquetes]]
+nombre = "helm"
+origen = "repo"
+descripcion = "Gestor de paquetes de Kubernetes"
+
+[[paquetes]]
+nombre = "ansible"
+origen = "repo"
+descripcion = "Automatización de operaciones"
+
+[[paquetes]]
+nombre = "opentofu"
+origen = "repo"
+descripcion = "Infraestructura declarativa"
+
+[[paquetes]]
+nombre = "aws-cli-v2"
+origen = "repo"
+descripcion = "Cliente de AWS"
+
+[[paquetes]]
+nombre = "jq"
+origen = "repo"
+descripcion = "Procesamiento de JSON"

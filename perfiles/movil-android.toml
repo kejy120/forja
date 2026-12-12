@@ -1,0 +1,24 @@
+[[paquetes]]
+nombre = "android-tools"
+origen = "repo"
+descripcion = "ADB y Fastboot"
+
+[[paquetes]]
+nombre = "android-udev"
+origen = "repo"
+descripcion = "Permisos USB para dispositivos Android"
+
+[[paquetes]]
+nombre = "jdk17-openjdk"
+origen = "repo"
+descripcion = "Java 17 para herramientas Android"
+
+[[paquetes]]
+nombre = "gradle"
+origen = "repo"
+descripcion = "Automatización de compilación"
+
+[[paquetes]]
+nombre = "android-studio"
+origen = "aur"
+descripcion = "Entorno de desarrollo Android"

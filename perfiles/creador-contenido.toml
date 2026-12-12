@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "obs-studio"
+origen = "repo"
+descripcion = "Grabación y emisión"
+
+[[paquetes]]
+nombre = "kdenlive"
+origen = "repo"
+descripcion = "Edición de vídeo"
+
+[[paquetes]]
+nombre = "audacity"
+origen = "repo"
+descripcion = "Edición de audio"
+
+[[paquetes]]
+nombre = "gimp"
+origen = "repo"
+descripcion = "Edición de imágenes"
+
+[[paquetes]]
+nombre = "inkscape"
+origen = "repo"
+descripcion = "Gráficos vectoriales"
+
+[[paquetes]]
+nombre = "ffmpeg"
+origen = "repo"
+descripcion = "Conversión multimedia"

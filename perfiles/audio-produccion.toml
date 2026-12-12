@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "ardour"
+origen = "repo"
+descripcion = "Estación de trabajo de audio"
+
+[[paquetes]]
+nombre = "audacity"
+origen = "repo"
+descripcion = "Edición de audio"
+
+[[paquetes]]
+nombre = "lmms"
+origen = "repo"
+descripcion = "Secuenciador y sintetizador"
+
+[[paquetes]]
+nombre = "hydrogen"
+origen = "repo"
+descripcion = "Caja de ritmos"
+
+[[paquetes]]
+nombre = "carla"
+origen = "repo"
+descripcion = "Anfitrión de complementos de audio"
+
+[[paquetes]]
+nombre = "qpwgraph"
+origen = "repo"
+descripcion = "Enrutamiento de audio PipeWire"

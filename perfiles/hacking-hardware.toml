@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "gnuradio"
+origen = "repo"
+descripcion = "Procesamiento digital de señales"
+
+[[paquetes]]
+nombre = "rtl-sdr"
+origen = "repo"
+descripcion = "Recepción de radio definida por software"
+
+[[paquetes]]
+nombre = "gqrx"
+origen = "repo"
+descripcion = "Receptor gráfico SDR"
+
+[[paquetes]]
+nombre = "sigrok-cli"
+origen = "repo"
+descripcion = "Captura y análisis de señales lógicas"
+
+[[paquetes]]
+nombre = "pulseview"
+origen = "repo"
+descripcion = "Visualizador de capturas lógicas"
+
+[[paquetes]]
+nombre = "minicom"
+origen = "repo"
+descripcion = "Consola serie"

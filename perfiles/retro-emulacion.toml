@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "retroarch"
+origen = "repo"
+descripcion = "Interfaz para emulación"
+
+[[paquetes]]
+nombre = "libretro-snes9x"
+origen = "repo"
+descripcion = "Núcleo SNES"
+
+[[paquetes]]
+nombre = "libretro-mgba"
+origen = "repo"
+descripcion = "Núcleo Game Boy Advance"
+
+[[paquetes]]
+nombre = "dolphin-emu"
+origen = "repo"
+descripcion = "Emulación de GameCube y Wii"
+
+[[paquetes]]
+nombre = "ppsspp"
+origen = "repo"
+descripcion = "Emulación de PSP"
+
+[[paquetes]]
+nombre = "dosbox"
+origen = "repo"
+descripcion = "Emulación de DOS"

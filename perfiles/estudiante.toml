@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "libreoffice-fresh"
+origen = "repo"
+descripcion = "Ofimática"
+
+[[paquetes]]
+nombre = "zotero"
+origen = "repo"
+descripcion = "Referencias bibliográficas"
+
+[[paquetes]]
+nombre = "anki"
+origen = "repo"
+descripcion = "Tarjetas de estudio"
+
+[[paquetes]]
+nombre = "qalculate-gtk"
+origen = "repo"
+descripcion = "Calculadora científica"
+
+[[paquetes]]
+nombre = "jupyterlab"
+origen = "repo"
+descripcion = "Cuadernos interactivos"
+
+[[paquetes]]
+nombre = "texlive-latexextra"
+origen = "repo"
+descripcion = "Maquetación académica"

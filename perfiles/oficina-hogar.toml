@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "libreoffice-fresh"
+origen = "repo"
+descripcion = "Documentos, hojas y presentaciones"
+
+[[paquetes]]
+nombre = "thunderbird"
+origen = "repo"
+descripcion = "Correo y calendario"
+
+[[paquetes]]
+nombre = "firefox"
+origen = "repo"
+descripcion = "Navegación"
+
+[[paquetes]]
+nombre = "simple-scan"
+origen = "repo"
+descripcion = "Escaneo de documentos"
+
+[[paquetes]]
+nombre = "cups"
+origen = "repo"
+descripcion = "Impresión"
+
+[[paquetes]]
+nombre = "keepassxc"
+origen = "repo"
+descripcion = "Gestión de contraseñas"

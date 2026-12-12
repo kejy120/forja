@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "samba"
+origen = "repo"
+descripcion = "Compartición de archivos"
+
+[[paquetes]]
+nombre = "jellyfin-server"
+origen = "repo"
+descripcion = "Servidor multimedia"
+
+[[paquetes]]
+nombre = "jellyfin-web"
+origen = "repo"
+descripcion = "Interfaz web de Jellyfin"
+
+[[paquetes]]
+nombre = "syncthing"
+origen = "repo"
+descripcion = "Sincronización de archivos"
+
+[[paquetes]]
+nombre = "restic"
+origen = "repo"
+descripcion = "Copias de seguridad"
+
+[[paquetes]]
+nombre = "smartmontools"
+origen = "repo"
+descripcion = "Diagnóstico de discos"

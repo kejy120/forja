@@ -1,0 +1,19 @@
+[[paquetes]]
+nombre = "blender"
+origen = "repo"
+descripcion = "Modelado y animación 3D"
+
+[[paquetes]]
+nombre = "freecad"
+origen = "repo"
+descripcion = "Diseño paramétrico"
+
+[[paquetes]]
+nombre = "openscad"
+origen = "repo"
+descripcion = "Modelado mediante código"
+
+[[paquetes]]
+nombre = "meshlab"
+origen = "aur"
+descripcion = "Edición y análisis de mallas"

@@ -1,0 +1,39 @@
+[[paquetes]]
+nombre = "r"
+origen = "repo"
+descripcion = "Estadística y análisis"
+
+[[paquetes]]
+nombre = "jupyterlab"
+origen = "repo"
+descripcion = "Cuadernos de investigación"
+
+[[paquetes]]
+nombre = "python-scipy"
+origen = "repo"
+descripcion = "Cálculo científico"
+
+[[paquetes]]
+nombre = "python-sympy"
+origen = "repo"
+descripcion = "Cálculo simbólico"
+
+[[paquetes]]
+nombre = "python-matplotlib"
+origen = "repo"
+descripcion = "Visualización científica"
+
+[[paquetes]]
+nombre = "gnuplot"
+origen = "repo"
+descripcion = "Generación de gráficas"
+
+[[paquetes]]
+nombre = "pandoc-cli"
+origen = "repo"
+descripcion = "Conversión de documentos"
+
+[[paquetes]]
+nombre = "texlive-latexextra"
+origen = "repo"
+descripcion = "Composición científica"

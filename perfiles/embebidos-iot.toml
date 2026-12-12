@@ -1,0 +1,34 @@
+[[paquetes]]
+nombre = "arm-none-eabi-gcc"
+origen = "repo"
+descripcion = "Compilador ARM sin sistema operativo"
+
+[[paquetes]]
+nombre = "arm-none-eabi-newlib"
+origen = "repo"
+descripcion = "Biblioteca C para ARM embebido"
+
+[[paquetes]]
+nombre = "arm-none-eabi-gdb"
+origen = "repo"
+descripcion = "Depuración ARM embebida"
+
+[[paquetes]]
+nombre = "openocd"
+origen = "repo"
+descripcion = "Depuración y programación de placas"
+
+[[paquetes]]
+nombre = "avrdude"
+origen = "repo"
+descripcion = "Programación de microcontroladores AVR"
+
+[[paquetes]]
+nombre = "arduino-cli"
+origen = "repo"
+descripcion = "Compilación y gestión de placas Arduino"
+
+[[paquetes]]
+nombre = "mosquitto"
+origen = "repo"
+descripcion = "Servidor y clientes MQTT"
