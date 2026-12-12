@@ -1,5 +1,5 @@
 [workspace]
-members = ["forja-tema", "forja-motor"]
+members = ["forja-tema", "forja-motor", "forja-perfil"]
 resolver = "2"
 
 [workspace.dependencies]
