@@ -1,0 +1,38 @@
+# Pendiente y contexto (actualizado 2026-12-12)
+
+## Contexto
+- Forja: distro basada en Arch (archiso, perfil `releng` recortado). No es "desde cero". Plan general en `PLAN.md`.
+- Coordinación con swarm: `gpt-6.3-astra` para tareas difíciles (forja-red, forja-migrar, forja-texto) y `gpt-6.2-sol` para el resto. Se reutilizan workers en lugar de abrir nuevos.
+- Verificación local: `./pruebas/verificar.sh` (fmt, clippy, tests de herramientas/, instalador/ y oficina/). CI en `.github/workflows/ci.yml`.
+
+## Hecho
+- Fases 1 a 5 del plan: ISO, instalador experto (TUI) y guiado (GUI Iced), motores y temas, perfiles.
+- Fase 6: `forja-calc` (XLSX/CSV) y `forja-texto` (DOCX, exporta ODT/TXT).
+- CI y `pruebas/verificar.sh`.
+- 26 perfiles en `perfiles/` (dev, seguridad, gaming, ia, rust-moderno, red-multiple, privacidad, servidor-hogar, etc.).
+- Instalador: todos los pasos se pueden omitir, paquetes sueltos sobre cualquier perfil, opción sin perfiles, red múltiple, apps vía Distrobox, tweaks, importación por archivo, Android.
+- `forja-red`: varias conexiones a la vez (balanceo ECMP, respaldo, MPTCP, sondeo). Solo IPv4.
+- `forja-app`: busca en repo, AUR y Flatpak, y si no encuentra el programa lo instala en Distrobox.
+- `forja-tweaks`: 21 ajustes reversibles.
+- `forja-migrar`: exportación verificada con datos personales e importación adaptada al hardware.
+
+## En curso (workers)
+- **forja-android** (cricket, sol): Waydroid, contrato `forja-android preparar [--google-play|--gapps]`, no interactivo e idempotente (lo llama `forja-android-inicial.service` en el primer arranque). Traducción ARM: libhoudini en Intel, libndk en AMD. `instalar <apk|xapk|apks>` crea un .desktop con icono, asociación MIME para doble clic, cage como respaldo en X11.
+- **forja-migrar rescate en el mismo PC** (dove, astra), contrato:
+  - `forja-migrar detectar --json` -> `[{dispositivo, uuid, tipo: linux|windows, nombre, fs, home_separado, tam_datos_bytes, usuarios}]`
+  - `forja-migrar rescatar --origen <dev> --destino <ruta> [--json] [--simular]`: monta solo lectura, escribe `MANIFIESTO.sha256` y `rescate.json`, sale con 0 solo si los hashes cuadran.
+  - `forja-migrar verificar <ruta>` y `forja-migrar importar <ruta|archivo> [--simular]`.
+  - Windows: carpetas de usuario, perfiles de navegador, fondos, lista de programas traducida a equivalentes Linux o forja-app.
+  - Estrategias: reutilizar /home, espacio libre tras encoger la partición, USB, o instalar al lado y migrar en el primer arranque.
+  - Envío por red (ssh/rsync), `--cifrar` (age/gpg), `--sin-datos`, `--solo-config`, `--excluir`, ajuste de UID/GID.
+  - Regla dura: no formatear nunca sin una copia verificada.
+- **Instalador, flujo "cambiar a Forja en este mismo PC"** (crocodile, sol): consume el contrato anterior. Ejecuta el rescate antes de particionar y muestra una pantalla clara de lo que se borra.
+
+## Falta después
+- Correr `./pruebas/verificar.sh` completo tras integrar a todos los workers.
+- Construir la ISO real: `./construir.sh --si` (usa una Distrobox root y actualiza Arch dentro, pide permiso).
+- Probar en QEMU: arranque UEFI/BIOS, RAM < 100 MB en TTY, ISO <= 1 GiB, instalación completa con clics, cambio de motor que conserve el tema, perfiles que se añaden y se quitan.
+- Ejecutar el job de ISO en GitHub Actions (el repo todavía no tiene remoto).
+- Probar forja-red con dos interfaces reales y forja-android con APK reales.
+- Fuera de alcance por ahora: IPv6 en forja-red, procesador de presentaciones (.pptx).
+- Preguntas abiertas de `PLAN.md`: nombre final, init (systemd o runit/s6), compilar todo desde fuente o solo lo elegido.
