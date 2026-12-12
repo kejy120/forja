@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize, Serialize)]
+pub mod ejecucion;
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub disco: String,
@@ -179,7 +180,13 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         "networkmanager",
         utils,
         &c.shell,
-        &c.motor,
+        match c.motor.as_str() {
+            "plasma" => "plasma-desktop",
+            "xfce" => "xfce4",
+            "gnome" => "gnome-shell",
+            "i3" => "i3-wm",
+            otro => otro,
+        },
         &c.terminal,
     ];
     if c.luks {

@@ -3,8 +3,6 @@ use forja_install::{plan, Config};
 use std::{
     env, fs,
     io::{self, IsTerminal, Write},
-    path::Path,
-    process::Command,
 };
 type Resultado<T> = Result<T, Box<dyn std::error::Error>>;
 const USO:&str="forja-install [--experto | --respuestas forja.toml] [--simular | --ejecutar]\nSin argumentos: asistente experto y simulación. --ejecutar borra el disco completo tras confirmar.";
@@ -34,73 +32,7 @@ fn opciones(mut args: impl Iterator<Item = String>) -> Resultado<Opciones> {
         ejecutar: modo.unwrap_or(false),
     })
 }
-fn comprobar_destino(c: &Config) -> Resultado<()> {
-    let d = c.disco.as_str();
-    if !fs::read_to_string("/proc/self/status")?
-        .lines()
-        .any(|l| l.starts_with("Uid:") && l.split_whitespace().nth(2) == Some("0"))
-    {
-        return Err("Se requiere root para instalar".into());
-    }
-    if !Path::new("/usr/share/zoneinfo")
-        .join(&c.zona_horaria)
-        .is_file()
-    {
-        return Err("Zona horaria inexistente".into());
-    }
-    let mut herramientas = vec![
-        "sgdisk",
-        "partprobe",
-        "udevadm",
-        "mount",
-        "pacstrap",
-        "genfstab",
-        "arch-chroot",
-        "blkid",
-        "umount",
-    ];
-    if c.luks {
-        herramientas.push("cryptsetup");
-    }
-    herramientas.push(if c.firmware == "uefi" {
-        "mkfs.fat"
-    } else {
-        "mkfs.ext4"
-    });
-    let mkfs = format!("mkfs.{}", c.esquema);
-    herramientas.push(&mkfs);
-    for herramienta in herramientas {
-        if !Path::new("/usr/bin").join(herramienta).is_file() {
-            return Err(format!("Falta {herramienta} en el medio live").into());
-        }
-    }
-    if !Path::new("/run/archiso").exists() {
-        return Err("Se exige arrancar desde Archiso".into());
-    }
-    if fs::read_dir("/mnt")?.next().is_some() || Path::new("/dev/mapper/forja_root").exists() {
-        return Err("/mnt o forja_root ocupado".into());
-    }
-    let mounts = fs::read_to_string("/proc/self/mountinfo")?;
-    if mounts
-        .lines()
-        .any(|s| s.split_whitespace().nth(4) == Some("/mnt"))
-    {
-        return Err("/mnt ya montado".into());
-    }
-    let salida = Command::new("/usr/bin/lsblk")
-        .args(["-nr", "-o", "TYPE,MOUNTPOINTS", d])
-        .output()?;
-    let texto = String::from_utf8(salida.stdout)?;
-    let mut lineas = texto.lines();
-    if !salida.status.success()
-        || lineas.next().map(str::trim) != Some("disk")
-        || lineas.any(|x| x.trim() != "part")
-    {
-        return Err("Disco inexistente, montado o con dispositivos activos".into());
-    }
-    Ok(())
-}
-fn ejecutar(c: &Config, script: &str) -> Resultado<()> {
+fn ejecutar(c: &Config) -> Resultado<()> {
     if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
         return Err("Confirmación interactiva obligatoria".into());
     }
@@ -111,21 +43,7 @@ fn ejecutar(c: &Config, script: &str) -> Resultado<()> {
     io::stderr().flush()?;
     let mut linea = String::new();
     io::stdin().read_line(&mut linea)?;
-    if linea.trim_end_matches('\n') != c.disco {
-        return Err("Cancelado".into());
-    }
-    comprobar_destino(c)?;
-    let status = Command::new("/usr/bin/bash")
-        .env_clear()
-        .env("PATH", "/usr/bin:/usr/sbin")
-        .env("HOME", "/root")
-        .env("TERM", "linux")
-        .args(["-euo", "pipefail", "-c", script])
-        .status()?;
-    if !status.success() {
-        return Err("Falló la instalación. Revisa los montajes antes de reintentar.".into());
-    }
-    Ok(())
+    forja_install::ejecucion::ejecutar_confirmado(c, linea.trim_end_matches('\n'))
 }
 fn main() -> Resultado<()> {
     if env::args()
@@ -151,7 +69,7 @@ fn main() -> Resultado<()> {
         }
     );
     if opts.ejecutar {
-        ejecutar(&c, &script)?
+        ejecutar(&c)?
     }
     Ok(())
 }

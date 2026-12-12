@@ -1,4 +1,5 @@
 [package]
+default-run = "forja-install"
 name = "forja-install"
 version = "0.1.0"
 edition = "2021"
@@ -8,3 +9,13 @@ serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 ratatui = "0.29"
 crossterm = "0.28"
+iced = { version = "0.13", default-features = false, features = ["tiny-skia", "fira-sans"], optional = true }
+serde_json = {version = "1", optional = true}
+
+[features]
+gui = ["dep:iced", "dep:serde_json"]
+
+[[bin]]
+name = "forja-install-gui"
+path = "src/gui/main.rs"
+required-features = ["gui"]
