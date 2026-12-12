@@ -1,0 +1,257 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub disco: String,
+    pub firmware: String,
+    pub esquema: String,
+    pub luks: bool,
+    pub kernel: String,
+    pub bootloader: String,
+    pub locale: String,
+    pub zona_horaria: String,
+    pub usuario: String,
+    pub motor: String,
+    pub tema: String,
+    pub terminal: String,
+    pub shell: String,
+    #[serde(default)]
+    pub perfiles: Vec<String>,
+    #[serde(default)]
+    pub paquetes_extra: Vec<String>,
+    #[serde(default)]
+    pub compilar: Vec<String>,
+    pub cflags: String,
+}
+
+fn paquete(s: &str) -> bool {
+    s.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.+".contains(&b))
+}
+fn disco(s: &str) -> bool {
+    let Some(n) = s.strip_prefix("/dev/") else {
+        return false;
+    };
+    let numero = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+    ["sd", "vd", "xvd"].iter().any(|p| {
+        n.strip_prefix(p)
+            .is_some_and(|x| !x.is_empty() && x.bytes().all(|b| b.is_ascii_lowercase()))
+    }) || n.strip_prefix("mmcblk").is_some_and(numero)
+        || n.strip_prefix("nvme")
+            .and_then(|x| x.split_once('n'))
+            .is_some_and(|(a, b)| numero(a) && numero(b))
+}
+impl Config {
+    // Todo dato interpolado debe pertenecer a una gramática cerrada, sin sintaxis de shell.
+    pub fn validar(&self) -> Result<(), &'static str> {
+        if !disco(&self.disco) {
+            return Err("disco: indica un disco completo como /dev/vda o /dev/nvme0n1");
+        }
+        let u = &self.usuario;
+        if u == "root"
+            || u.len() > 32
+            || !u.starts_with(|c: char| c.is_ascii_lowercase())
+            || !u
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
+        {
+            return Err("usuario inválido");
+        }
+        if !matches!(self.firmware.as_str(), "bios" | "uefi") {
+            return Err("firmware: bios o uefi");
+        }
+        if !matches!(self.esquema.as_str(), "ext4" | "btrfs" | "xfs") {
+            return Err("esquema: ext4, btrfs o xfs");
+        }
+        if !matches!(
+            self.kernel.as_str(),
+            "linux" | "lts" | "zen" | "linux-lts" | "linux-zen"
+        ) {
+            return Err("kernel: linux, lts o zen");
+        }
+        if !matches!(self.bootloader.as_str(), "systemd-boot" | "grub" | "limine")
+            || self.firmware == "bios" && self.bootloader == "systemd-boot"
+        {
+            return Err("bootloader: grub, limine o systemd-boot (solo UEFI)");
+        }
+        if !matches!(self.shell.as_str(), "bash" | "zsh" | "fish") {
+            return Err("shell: bash, zsh o fish");
+        }
+        if !self.zona_horaria.split('/').all(paquete) {
+            return Err("zona_horaria inválida");
+        }
+        if !self.locale.ends_with(".UTF-8") || !paquete(&self.locale) {
+            return Err("locale inválido");
+        }
+        if ![&self.motor, &self.tema, &self.terminal]
+            .into_iter()
+            .chain(&self.paquetes_extra)
+            .chain(&self.perfiles)
+            .chain(&self.compilar)
+            .all(|s| paquete(s))
+        {
+            return Err("nombre de paquete, perfil o tema inválido");
+        }
+        if !self.cflags.split(' ').all(|f| {
+            matches!(
+                f,
+                "-O0"
+                    | "-O1"
+                    | "-O2"
+                    | "-O3"
+                    | "-Os"
+                    | "-pipe"
+                    | "-march=native"
+                    | "-mtune=native"
+                    | "-flto"
+                    | "-fno-omit-frame-pointer"
+            )
+        }) {
+            return Err("cflags no admitidos");
+        }
+        Ok(())
+    }
+}
+
+pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
+    c.validar()?;
+    let d = &c.disco;
+    let pref = if d.ends_with(|x: char| x.is_ascii_digit()) {
+        format!("{d}p")
+    } else {
+        d.clone()
+    };
+    let efi = c.firmware == "uefi";
+    let (layout, boot, part) = if efi {
+        (
+            "-n1:0:+1G -t1:ef00 -n2:0:0 -t2:8300",
+            format!("{pref}1"),
+            format!("{pref}2"),
+        )
+    } else {
+        (
+            "-n1:0:+2M -t1:ef02 -n2:0:+1G -t2:8300 -n3:0:0 -t3:8300",
+            format!("{pref}2"),
+            format!("{pref}3"),
+        )
+    };
+    let mut p = vec![
+        format!("sgdisk --zap-all {d}"),
+        format!("sgdisk {layout} {d}"),
+        format!("partprobe {d}"),
+        "udevadm settle".into(),
+    ];
+    let (root, opts) = if c.luks {
+        p.push(format!("cryptsetup luksFormat --type luks2 {part}"));
+        p.push(format!("cryptsetup open {part} forja_root"));
+        ("/dev/mapper/forja_root".into(),format!("rd.luks.name=$(cryptsetup luksUUID {part})=forja_root root=/dev/mapper/forja_root rw"))
+    } else {
+        (
+            part.clone(),
+            format!("root=UUID=$(blkid -s UUID -o value {part}) rw"),
+        )
+    };
+    let (force, utils) = match c.esquema.as_str() {
+        "ext4" => ("-F", "e2fsprogs"),
+        "xfs" => ("-f", "xfsprogs"),
+        _ => ("-f", "btrfs-progs"),
+    };
+    let k = match c.kernel.as_str() {
+        "lts" => "linux-lts",
+        "zen" => "linux-zen",
+        x => x,
+    };
+    p.push(format!("mkfs.{} {force} {root}", c.esquema));
+    p.push(if efi {
+        format!("mkfs.fat -F 32 {boot}")
+    } else {
+        format!("mkfs.ext4 -F {boot}")
+    });
+    p.push(format!("mount {root} /mnt"));
+    p.push(format!("mount --mkdir {boot} /mnt/boot"));
+    let mut pkgs = vec![
+        "base",
+        k,
+        "linux-firmware",
+        "mkinitcpio",
+        "networkmanager",
+        utils,
+        &c.shell,
+        &c.motor,
+        &c.terminal,
+    ];
+    if c.luks {
+        pkgs.push("cryptsetup")
+    }
+    if c.bootloader != "systemd-boot" {
+        pkgs.push(&c.bootloader)
+    }
+    if efi {
+        pkgs.push("efibootmgr")
+    }
+    if !c.compilar.is_empty() {
+        pkgs.extend(["base-devel", "git"])
+    }
+    pkgs.extend(c.paquetes_extra.iter().map(String::as_str));
+    p.push(format!("pacstrap -K /mnt {}", pkgs.join(" ")));
+    p.push("genfstab -U /mnt > /mnt/etc/fstab".into());
+    p.push(format!(
+        "arch-chroot /mnt ln -sf /usr/share/zoneinfo/{} /etc/localtime",
+        c.zona_horaria
+    ));
+    p.push(format!("echo '{} UTF-8' > /mnt/etc/locale.gen", c.locale));
+    p.push("arch-chroot /mnt locale-gen".into());
+    p.push(format!("echo LANG={} > /mnt/etc/locale.conf", c.locale));
+    let u = &c.usuario;
+    p.push(format!(
+        "arch-chroot /mnt useradd -m -G wheel -s /usr/bin/{} {u}",
+        c.shell
+    ));
+    p.push(format!("arch-chroot /mnt passwd {u}"));
+    p.push("arch-chroot /mnt passwd root".into());
+    p.push("arch-chroot /mnt systemctl enable NetworkManager".into());
+    p.push("mkdir -p /mnt/etc/forja".into());
+    p.push(format!(
+        "cat > /mnt/etc/forja/forja.toml <<'FORJA'\n{}FORJA",
+        toml::to_string(c).map_err(|_| "TOML inválido")?
+    ));
+    if c.luks {
+        p.push("echo 'HOOKS=(base systemd autodetect modconf keyboard sd-vconsole block sd-encrypt filesystems fsck)' > /mnt/etc/mkinitcpio.conf.d/forja.conf".into())
+    }
+    p.push("arch-chroot /mnt mkinitcpio -P".into());
+    p.push(format!("opts=\"{opts}\""));
+    match c.bootloader.as_str() {
+        "systemd-boot" => {
+            p.push("arch-chroot /mnt bootctl --esp-path=/boot --no-variables install".into());
+            p.push(format!("cat > /mnt/boot/loader/entries/forja.conf <<EOF\ntitle Forja\nlinux /vmlinuz-{k}\ninitrd /initramfs-{k}.img\noptions $opts\nEOF"));
+        }
+        "grub" => {
+            p.push(if efi{"arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot --removable".into()}else{format!("arch-chroot /mnt grub-install --target=i386-pc {d}")});
+            p.push("echo \"GRUB_CMDLINE_LINUX=\\\"$opts\\\"\" >> /mnt/etc/default/grub".into());
+            p.push("arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg".into());
+        }
+        _ => {
+            if efi {
+                p.push("install -Dm644 /mnt/usr/share/limine/BOOTX64.EFI /mnt/boot/EFI/BOOT/BOOTX64.EFI".into())
+            } else {
+                p.push("cp /mnt/usr/share/limine/limine-bios.sys /mnt/boot/".into());
+                p.push(format!("arch-chroot /mnt limine bios-install {d}"))
+            }
+            p.push(format!("cat > /mnt/boot/limine.conf <<EOF\n/Forja\n    protocol: linux\n    path: boot():/vmlinuz-{k}\n    module_path: boot():/initramfs-{k}.img\n    cmdline: $opts\nEOF"));
+        }
+    }
+    for pkg in &c.compilar {
+        p.push(format!("arch-chroot /mnt runuser -u {u} -- git clone https://gitlab.archlinux.org/archlinux/packaging/packages/{pkg}.git /home/{u}/{pkg}"));
+        p.push(format!("arch-chroot /mnt runuser -u {u} -- bash -ec 'cd /home/{u}/{pkg}; mkdir -p ~/.config/pacman; echo CFLAGS=\\\"{}\\\" > ~/.config/pacman/makepkg.conf; makepkg --clean'",c.cflags));
+        p.push(format!(
+            "arch-chroot /mnt bash -ec 'pacman -U /home/{u}/{pkg}/*.pkg.tar.zst'"
+        ));
+    }
+    p.push("umount -R /mnt".into());
+    if c.luks {
+        p.push("cryptsetup close forja_root".into())
+    }
+    Ok(p)
+}

@@ -1,0 +1,17 @@
+disco = "/dev/vda"
+firmware = "uefi"
+esquema = "ext4"
+luks = false
+kernel = "linux"
+bootloader = "systemd-boot"
+locale = "es_ES.UTF-8"
+zona_horaria = "Europe/Madrid"
+usuario = "forja"
+motor = "sway"
+tema = "oscuro"
+terminal = "foot"
+shell = "bash"
+perfiles = []
+paquetes_extra = ["nano"]
+compilar = []
+cflags = "-O2 -pipe"
