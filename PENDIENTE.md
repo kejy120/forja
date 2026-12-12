@@ -30,6 +30,7 @@
 
 ## Pausa (2026-12-12 13:05)
 Todo pausado por límite de Codex. Tarea programada `sched_926973bf923f2060a8cf6b4e9a2bcd78` (hoy 17:40, se reprograma cada 30 min si sigue limitado): termina el rescate en el mismo PC y luego bucle de calidad con meta 100 en seguridad, funcionalidad y estilo (`pruebas/calidad.md`). forja-migrar y forja-android ya están en commits, con Cargo.lock al día.
+Tarea 2 `sched_42abf56e8b7d2c1002b2c5d394d0c647` (17:45): pruebas de extremo a extremo en VM QEMU (`pruebas/vm-e2e.sh`) con datos ficticios de varios tamaños, migración desde Ubuntu y NTFS, red con dos NIC, tweaks, cambio de motor. Borra datos, discos y VM al terminar. Informe en `pruebas/vm-e2e.md`.
 
 ## Falta después
 - Instalador (rescate mismo PC): hecho solo USB externo (37a59da). Falta conectar `forja-migrar detectar` (hoy se escribe la partición a mano) y las estrategias reutilizar /home, espacio libre tras encoger, instalar al lado y migrar en primer arranque. Reanudar crocodile cuando dove termine detectar.
