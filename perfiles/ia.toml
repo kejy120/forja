@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "ollama"
+origen = "repo"
+descripcion = "Inferencia local por CPU"
+
+[[paquetes]]
+nombre = "python-pytorch"
+origen = "repo"
+descripcion = "Redes neuronales con PyTorch"
+
+[[paquetes]]
+nombre = "python-scikit-learn"
+origen = "repo"
+descripcion = "Aprendizaje automático clásico"
+
+[[paquetes]]
+nombre = "python-numpy"
+origen = "repo"
+descripcion = "Cálculo numérico"
+
+[[paquetes]]
+nombre = "python-pandas"
+origen = "repo"
+descripcion = "Análisis tabular"
+
+[[paquetes]]
+nombre = "jupyterlab"
+origen = "repo"
+descripcion = "Cuadernos interactivos"

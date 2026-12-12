@@ -1,0 +1,4 @@
+[[paquetes]]
+nombre = "ollama-rocm"
+origen = "repo"
+descripcion = "Inferencia con GPU AMD y ROCm"

@@ -1,0 +1,29 @@
+[[paquetes]]
+nombre = "networkmanager"
+origen = "repo"
+descripcion = "Gestión de varias conexiones"
+
+[[paquetes]]
+nombre = "iproute2"
+origen = "repo"
+descripcion = "Tablas de rutas y MPTCP"
+
+[[paquetes]]
+nombre = "nftables"
+origen = "repo"
+descripcion = "Reglas de red"
+
+[[paquetes]]
+nombre = "iputils"
+origen = "repo"
+descripcion = "Diagnóstico de conectividad"
+
+[[paquetes]]
+nombre = "ethtool"
+origen = "repo"
+descripcion = "Inspección de interfaces Ethernet"
+
+[[paquetes]]
+nombre = "mptcpd"
+origen = "aur"
+descripcion = "Demonio de Multipath TCP"

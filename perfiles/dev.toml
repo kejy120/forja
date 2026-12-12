@@ -33,3 +33,217 @@ nombre = "code"
 origen = "repo"
 descripcion = "Editor Code OSS"
 
+[[paquetes]]
+nombre = "clang"
+origen = "repo"
+descripcion = "Compilador C y C++ con clangd"
+
+[[paquetes]]
+nombre = "cmake"
+origen = "repo"
+descripcion = "Generador de compilaciones"
+
+[[paquetes]]
+nombre = "ninja"
+origen = "repo"
+descripcion = "Motor de compilación"
+
+[[paquetes]]
+nombre = "meson"
+origen = "repo"
+descripcion = "Sistema de compilación"
+
+[[paquetes]]
+nombre = "python"
+origen = "repo"
+descripcion = "Lenguaje Python"
+
+[[paquetes]]
+nombre = "python-pip"
+origen = "repo"
+descripcion = "Gestor de paquetes Python"
+
+[[paquetes]]
+nombre = "python-lsp-server"
+origen = "repo"
+descripcion = "Servidor LSP para Python"
+
+[[paquetes]]
+nombre = "nodejs"
+origen = "repo"
+descripcion = "Runtime JavaScript"
+
+[[paquetes]]
+nombre = "npm"
+origen = "repo"
+descripcion = "Gestor de paquetes JavaScript"
+
+[[paquetes]]
+nombre = "typescript"
+origen = "repo"
+descripcion = "Herramientas TypeScript"
+
+[[paquetes]]
+nombre = "typescript-language-server"
+origen = "repo"
+descripcion = "Servidor LSP para TypeScript"
+
+[[paquetes]]
+nombre = "go"
+origen = "repo"
+descripcion = "Toolchain Go"
+
+[[paquetes]]
+nombre = "gopls"
+origen = "repo"
+descripcion = "Servidor LSP para Go"
+
+[[paquetes]]
+nombre = "jdk-openjdk"
+origen = "repo"
+descripcion = "Toolchain Java"
+
+[[paquetes]]
+nombre = "lua"
+origen = "repo"
+descripcion = "Lenguaje Lua"
+
+[[paquetes]]
+nombre = "lua-language-server"
+origen = "repo"
+descripcion = "Servidor LSP para Lua"
+
+[[paquetes]]
+nombre = "ruby"
+origen = "repo"
+descripcion = "Lenguaje Ruby"
+
+[[paquetes]]
+nombre = "php"
+origen = "repo"
+descripcion = "Lenguaje PHP"
+
+[[paquetes]]
+nombre = "github-cli"
+origen = "repo"
+descripcion = "Cliente para GitHub"
+
+[[paquetes]]
+nombre = "lazygit"
+origen = "repo"
+descripcion = "Interfaz de Git para terminal"
+
+[[paquetes]]
+nombre = "git-delta"
+origen = "repo"
+descripcion = "Visor de diferencias para Git"
+
+[[paquetes]]
+nombre = "git-lfs"
+origen = "repo"
+descripcion = "Archivos grandes en Git"
+
+[[paquetes]]
+nombre = "docker-compose"
+origen = "repo"
+descripcion = "Composición de contenedores Docker"
+
+[[paquetes]]
+nombre = "buildah"
+origen = "repo"
+descripcion = "Construcción de imágenes OCI"
+
+[[paquetes]]
+nombre = "skopeo"
+origen = "repo"
+descripcion = "Inspección y traslado de imágenes OCI"
+
+[[paquetes]]
+nombre = "distrobox"
+origen = "repo"
+descripcion = "Contenedores integrados con el escritorio"
+
+[[paquetes]]
+nombre = "kubectl"
+origen = "repo"
+descripcion = "Cliente de Kubernetes"
+
+[[paquetes]]
+nombre = "helm"
+origen = "repo"
+descripcion = "Gestor de aplicaciones para Kubernetes"
+
+[[paquetes]]
+nombre = "k9s"
+origen = "repo"
+descripcion = "Interfaz de Kubernetes para terminal"
+
+[[paquetes]]
+nombre = "sqlite"
+origen = "repo"
+descripcion = "Base de datos local"
+
+[[paquetes]]
+nombre = "postgresql"
+origen = "repo"
+descripcion = "Servidor y cliente PostgreSQL"
+
+[[paquetes]]
+nombre = "mariadb-clients"
+origen = "repo"
+descripcion = "Clientes para MariaDB"
+
+[[paquetes]]
+nombre = "gdb"
+origen = "repo"
+descripcion = "Depurador GNU"
+
+[[paquetes]]
+nombre = "lldb"
+origen = "repo"
+descripcion = "Depurador LLVM"
+
+[[paquetes]]
+nombre = "strace"
+origen = "repo"
+descripcion = "Trazas de llamadas al sistema"
+
+[[paquetes]]
+nombre = "valgrind"
+origen = "repo"
+descripcion = "Diagnóstico de memoria"
+
+[[paquetes]]
+nombre = "shellcheck"
+origen = "repo"
+descripcion = "Análisis de scripts de shell"
+
+[[paquetes]]
+nombre = "jq"
+origen = "repo"
+descripcion = "Procesador JSON"
+
+[[paquetes]]
+nombre = "ripgrep"
+origen = "repo"
+descripcion = "Búsqueda en archivos"
+
+[[paquetes]]
+nombre = "fd"
+origen = "repo"
+descripcion = "Búsqueda de archivos"
+
+[[paquetes]]
+nombre = "fzf"
+origen = "repo"
+descripcion = "Buscador interactivo"
+
+[[paquetes]]
+nombre = "just"
+origen = "repo"
+descripcion = "Ejecutor de tareas"
+
+[[paquetes]]
+nombre = "uv"
+origen = "repo"
+descripcion = "Gestión de proyectos Python"

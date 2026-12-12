@@ -1,0 +1,49 @@
+[[paquetes]]
+nombre = "python-pandas"
+origen = "repo"
+descripcion = "Análisis tabular"
+
+[[paquetes]]
+nombre = "python-polars"
+origen = "repo"
+descripcion = "Procesamiento de tablas columnares"
+
+[[paquetes]]
+nombre = "python-numpy"
+origen = "repo"
+descripcion = "Cálculo numérico"
+
+[[paquetes]]
+nombre = "python-scipy"
+origen = "repo"
+descripcion = "Cálculo científico"
+
+[[paquetes]]
+nombre = "python-matplotlib"
+origen = "repo"
+descripcion = "Gráficos científicos"
+
+[[paquetes]]
+nombre = "jupyterlab"
+origen = "repo"
+descripcion = "Cuadernos interactivos"
+
+[[paquetes]]
+nombre = "r"
+origen = "repo"
+descripcion = "Estadística y análisis"
+
+[[paquetes]]
+nombre = "sqlite"
+origen = "repo"
+descripcion = "Base de datos local"
+
+[[paquetes]]
+nombre = "postgresql"
+origen = "repo"
+descripcion = "Servidor y cliente PostgreSQL"
+
+[[paquetes]]
+nombre = "jq"
+origen = "repo"
+descripcion = "Procesador JSON"

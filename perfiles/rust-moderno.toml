@@ -1,0 +1,59 @@
+[[paquetes]]
+nombre = "ripgrep"
+origen = "repo"
+descripcion = "Búsqueda de texto"
+
+[[paquetes]]
+nombre = "fd"
+origen = "repo"
+descripcion = "Búsqueda de archivos"
+
+[[paquetes]]
+nombre = "eza"
+origen = "repo"
+descripcion = "Listado de archivos"
+
+[[paquetes]]
+nombre = "bat"
+origen = "repo"
+descripcion = "Visor de texto con resaltado"
+
+[[paquetes]]
+nombre = "zoxide"
+origen = "repo"
+descripcion = "Navegación por directorios"
+
+[[paquetes]]
+nombre = "dust"
+origen = "repo"
+descripcion = "Uso de espacio en disco"
+
+[[paquetes]]
+nombre = "bottom"
+origen = "repo"
+descripcion = "Monitor del sistema"
+
+[[paquetes]]
+nombre = "sd"
+origen = "repo"
+descripcion = "Sustitución de texto"
+
+[[paquetes]]
+nombre = "starship"
+origen = "repo"
+descripcion = "Prompt configurable"
+
+[[paquetes]]
+nombre = "uutils-coreutils"
+origen = "repo"
+descripcion = "Utilidades alternativas con prefijo uu-"
+
+[[paquetes]]
+nombre = "zellij"
+origen = "repo"
+descripcion = "Multiplexor de terminal"
+
+[[paquetes]]
+nombre = "helix"
+origen = "repo"
+descripcion = "Editor modal"

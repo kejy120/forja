@@ -1,0 +1,54 @@
+[[paquetes]]
+nombre = "gimp"
+origen = "repo"
+descripcion = "Edición de imágenes"
+
+[[paquetes]]
+nombre = "inkscape"
+origen = "repo"
+descripcion = "Dibujo vectorial"
+
+[[paquetes]]
+nombre = "krita"
+origen = "repo"
+descripcion = "Pintura digital"
+
+[[paquetes]]
+nombre = "blender"
+origen = "repo"
+descripcion = "Modelado y animación 3D"
+
+[[paquetes]]
+nombre = "kdenlive"
+origen = "repo"
+descripcion = "Edición de vídeo"
+
+[[paquetes]]
+nombre = "audacity"
+origen = "repo"
+descripcion = "Edición de audio"
+
+[[paquetes]]
+nombre = "ardour"
+origen = "repo"
+descripcion = "Grabación y mezcla multipista"
+
+[[paquetes]]
+nombre = "obs-studio"
+origen = "repo"
+descripcion = "Grabación y emisión de vídeo"
+
+[[paquetes]]
+nombre = "ffmpeg"
+origen = "repo"
+descripcion = "Procesamiento de audio y vídeo"
+
+[[paquetes]]
+nombre = "scribus"
+origen = "repo"
+descripcion = "Maquetación editorial"
+
+[[paquetes]]
+nombre = "darktable"
+origen = "repo"
+descripcion = "Revelado RAW"

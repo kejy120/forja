@@ -1,0 +1,4 @@
+[[paquetes]]
+nombre = "ollama-cuda"
+origen = "repo"
+descripcion = "Inferencia con GPU NVIDIA y CUDA"
