@@ -26,3 +26,24 @@ El tema y los perfiles quedan guardados en `/etc/forja/forja.toml` para fases
 posteriores. `compilar` acepta nombres de repositorios de empaquetado oficiales.
 Incluye dependencias de compilación adicionales en `paquetes_extra` y prepara
 las claves de verificación necesarias. `makepkg` se ejecutará como el usuario.
+
+## Asistente gráfico (Iced)
+
+```bash
+cargo build --locked --features gui
+cargo test --locked --all-features
+cargo clippy --locked --all-features --all-targets -- -D warnings
+cargo run --locked --features gui --bin forja-install-gui
+```
+
+El binario lee `herramientas/forja-motor/motores.toml`, `temas/*/tema.toml` y
+`perfiles/*.toml`. Para usar otra raíz de catálogos, define `FORJA_RAIZ`.
+El inventario usa `lsblk --json` y excluye dispositivos montados y de solo
+lectura. La primera opción disponible **no garantiza que el disco esté vacío**.
+Comprueba siempre el modelo, tamaño y ruta antes de confirmar.
+
+La GUI convierte las selecciones al mismo `Config` que la TUI. Guarda el
+navegador y los paquetes de repositorio de los perfiles en `paquetes_extra`.
+No instala AUR ni Flatpak. El resumen muestra el plan sin ejecutarlo. Solo
+la acción «Borrar disco e instalar» con la ruta exacta escrita habilita la
+instalación. Inicia desde una terminal para responder a las contraseñas.
