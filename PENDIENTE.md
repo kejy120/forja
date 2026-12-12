@@ -29,6 +29,7 @@
 - **Instalador, flujo "cambiar a Forja en este mismo PC"** (crocodile, sol): consume el contrato anterior. Ejecuta el rescate antes de particionar y muestra una pantalla clara de lo que se borra.
 
 ## Falta después
+- Instalador (rescate mismo PC): hecho solo USB externo (37a59da). Falta conectar `forja-migrar detectar` (hoy se escribe la partición a mano) y las estrategias reutilizar /home, espacio libre tras encoger, instalar al lado y migrar en primer arranque. Reanudar crocodile cuando dove termine detectar.
 - Correr `./pruebas/verificar.sh` completo tras integrar a todos los workers.
 - Construir la ISO real: `./construir.sh --si` (usa una Distrobox root y actualiza Arch dentro, pide permiso).
 - Probar en QEMU: arranque UEFI/BIOS, RAM < 100 MB en TTY, ISO <= 1 GiB, instalación completa con clics, cambio de motor que conserve el tema, perfiles que se añaden y se quitan.
