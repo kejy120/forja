@@ -21,7 +21,16 @@ fn ciclo_idempotente() {
     let d = tempdir().unwrap();
     let raiz = d.path();
     let listado = ejecutar(raiz, &["listar"]);
-    assert_eq!(listado, "dev\nenterprise\ngaming\nseguridad\n");
+    let mut esperados: Vec<String> =
+        std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../perfiles"))
+            .unwrap()
+            .filter_map(|e| {
+                let p = e.unwrap().path();
+                (p.extension()? == "toml").then(|| p.file_stem()?.to_str().map(String::from))?
+            })
+            .collect();
+    esperados.sort();
+    assert_eq!(listado.lines().collect::<Vec<_>>(), esperados);
     for nombre in listado.lines() {
         assert!(!ejecutar(raiz, &["mostrar", nombre]).is_empty());
         for accion in ["añadir", "quitar"] {
