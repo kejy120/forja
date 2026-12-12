@@ -1,6 +1,5 @@
+# Úsalo solo en sistemas propios o con autorización
 repositorio_opcional = "BlackArch"
-# Referencias de catálogo únicamente, excluidas de la simulación.
-excluidos = ["nmap", "metasploit", "john", "hashcat", "aircrack-ng", "sqlmap", "burpsuite (AUR)"]
 
 [[paquetes]]
 nombre = "wireshark-qt"
