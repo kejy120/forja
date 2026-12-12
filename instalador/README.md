@@ -50,6 +50,18 @@ red operativa, no durante la sesión live. Si falla, revisa el registro de
 `forja-app` como el usuario de destino, con Distrobox como alternativa. Puede
 pedir la contraseña de dicho usuario para instalar paquetes nativos.
 
+Puedes continuar dejando los valores recomendados, volver a editar o, en la
+GUI, omitir los pasos restantes y revisar el plan. El disco de destino y la
+confirmación de borrado siempre son obligatorios. En una instalación sin
+escritorio puedes elegir `ninguno` en motor, tema y terminal, y dejar vacía
+la selección de perfiles. La GUI también permite omitir el navegador.
+`paquetes_extra` agrega nombres a la instalación y `paquetes_excluir` los
+retira de las selecciones de perfiles o extras. No se retiran los componentes
+obligatorios del sistema, ni las dependencias que resuelva Pacman.
+
+El instalador no incluye telemetría ni exige una cuenta de Forja. El sistema
+conserva acceso root local mediante la contraseña configurada al instalar.
+
 ## Asistente gráfico (Iced)
 
 ```bash

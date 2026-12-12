@@ -51,7 +51,10 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "kernel" => "linux / lts / zen",
             "bootloader" => "systemd-boot (UEFI) / grub / limine",
             "apps_extra" => "Lista TOML de apps para forja-app, p. ej. [\"htop\", \"libreoffice\"]",
-            "paquetes_extra" | "compilar" => "Lista TOML, p. ej. [\"nano\", \"git\"]",
+            "paquetes_extra" | "paquetes_excluir" | "compilar" => {
+                "Lista TOML, p. ej. [\"nano\", \"git\"]"
+            }
+            "motor" | "tema" | "terminal" => "Escribe la selección o ninguno para omitir.",
             "shell" => "bash / zsh / fish",
             _ => "Escribe el valor sin comillas.",
         };
@@ -73,7 +76,7 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
-            texto = format!(" ↑/↓: mover · Espacio: marcar · ←: atrás · Enter: continuar · Esc: salir\n Recomendado: {} · {} perfiles\n{filas}", perfiles::RECOMENDADO, nombres.len());
+            texto = format!(" ↑/↓: mover · Espacio: marcar · 0: sin perfiles · ←: atrás · Enter: continuar\n Recomendado: {} · {} perfiles\n{filas}", perfiles::RECOMENDADO, nombres.len());
         }
         t.draw(|f| {
             f.render_widget(
@@ -104,6 +107,7 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
                     }
                 }
                 KeyCode::Left => i = i.saturating_sub(1),
+                KeyCode::Char('0') if !ctrl => seleccion.clear(),
                 KeyCode::Enter => {
                     campos[i].1 = toml::Value::try_from(&seleccion)?.to_string();
                     i += 1;
@@ -137,11 +141,13 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     for (k, v) in campos {
         let valor = match *k {
             "luks" | "red_multiple" => toml::Value::Boolean(v.parse()?),
-            "perfiles" | "paquetes_extra" | "compilar" | "apps_extra" => toml::Value::try_from(
-                toml::from_str::<toml::Table>(&format!("lista = {v}"))?
-                    .remove("lista")
-                    .ok_or("lista inválida")?,
-            )?,
+            "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra" => {
+                toml::Value::try_from(
+                    toml::from_str::<toml::Table>(&format!("lista = {v}"))?
+                        .remove("lista")
+                        .ok_or("lista inválida")?,
+                )?
+            }
             _ => toml::Value::String(v.clone()),
         };
         tabla.insert(k.to_string(), valor);

@@ -31,6 +31,8 @@ pub struct Config {
     #[serde(default)]
     pub paquetes_extra: Vec<String>,
     #[serde(default)]
+    pub paquetes_excluir: Vec<String>,
+    #[serde(default)]
     pub compilar: Vec<String>,
     pub cflags: String,
 }
@@ -105,6 +107,7 @@ impl Config {
         if ![&self.motor, &self.tema, &self.terminal]
             .into_iter()
             .chain(&self.paquetes_extra)
+            .chain(&self.paquetes_excluir)
             .chain(&self.perfiles)
             .chain(&self.compilar)
             .all(|s| paquete(s))
@@ -212,15 +215,19 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         "networkmanager",
         utils,
         &c.shell,
-        match c.motor.as_str() {
+    ];
+    if c.motor != "ninguno" {
+        pkgs.push(match c.motor.as_str() {
             "plasma" => "plasma-desktop",
             "xfce" => "xfce4",
             "gnome" => "gnome-shell",
             "i3" => "i3-wm",
             otro => otro,
-        },
-        &c.terminal,
-    ];
+        });
+    }
+    if c.terminal != "ninguno" {
+        pkgs.push(&c.terminal);
+    }
     if c.luks {
         pkgs.push("cryptsetup")
     }
@@ -233,7 +240,6 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if !c.compilar.is_empty() {
         pkgs.extend(["base-devel", "git"])
     }
-    pkgs.extend(c.paquetes_extra.iter().map(String::as_str));
     if !c.apps_extra.is_empty() {
         pkgs.extend([
             "distrobox",
@@ -246,6 +252,14 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if c.red_multiple {
         pkgs.extend(["iproute2", "iputils"]);
     }
+    let excluidos: std::collections::HashSet<_> =
+        c.paquetes_excluir.iter().map(String::as_str).collect();
+    pkgs.extend(
+        c.paquetes_extra
+            .iter()
+            .map(String::as_str)
+            .filter(|p| !excluidos.contains(p)),
+    );
     for nombre in &c.perfiles {
         let perfil = catalogo.get(nombre).ok_or("Perfil desconocido")?;
         pkgs.extend(
@@ -253,7 +267,8 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
                 .paquetes
                 .iter()
                 .filter(|p| p.origen == "repo")
-                .map(|p| p.nombre.as_str()),
+                .map(|p| p.nombre.as_str())
+                .filter(|p| !excluidos.contains(p)),
         );
     }
     let mut vistos = std::collections::HashSet::new();
@@ -405,6 +420,17 @@ mod tests {
         assert!(salida
             .iter()
             .any(|l| l.starts_with("install -m644") && l.ends_with("/mnt/etc/pacman.conf")));
+    }
+    #[test]
+    fn excluir_paquetes_opcionales_preserva_el_arranque() {
+        let mut c = ejemplo();
+        c.paquetes_extra = vec!["nano".into(), "wget".into()];
+        c.paquetes_excluir = vec!["ripgrep".into(), "nano".into(), "linux".into()];
+        let salida = plan(&c).unwrap();
+        let paquetes = salida.iter().find(|l| l.starts_with("pacstrap")).unwrap();
+        let tiene = |nombre| paquetes.split_whitespace().any(|p| p == nombre);
+        assert!(tiene("linux") && tiene("wget") && tiene("fd"));
+        assert!(!tiene("ripgrep") && !tiene("nano"));
     }
     #[test]
     fn opciones_inician_red_en_destino_y_pasan_apps_por_separado() {

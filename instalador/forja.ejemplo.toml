@@ -15,5 +15,6 @@ perfiles = ["rust-moderno"]
 red_multiple = false
 apps_extra = []
 paquetes_extra = ["nano"]
+paquetes_excluir = []
 compilar = []
 cflags = "-O2 -pipe"

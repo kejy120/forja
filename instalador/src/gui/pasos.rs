@@ -71,6 +71,20 @@ impl Guia {
         self.confirmacion.clear();
         self.indice = self.indice.saturating_sub(1)
     }
+    pub fn revisar(&mut self) -> Result<(), &'static str> {
+        if !self.discos.iter().any(|d| d.path == self.config.disco) {
+            return Err("No hay disco disponible sin montar.");
+        }
+        self.simular()?;
+        self.editar(PASOS.len() - 1);
+        Ok(())
+    }
+    pub fn editar(&mut self, indice: usize) {
+        if indice < PASOS.len() {
+            self.confirmacion.clear();
+            self.indice = indice;
+        }
+    }
     pub fn confirmado(&self) -> bool {
         self.paso() == Resumen
             && !self.config.disco.is_empty()
@@ -78,13 +92,17 @@ impl Guia {
     }
     pub fn respuestas(&self) -> Result<Config, &'static str> {
         let mut c = self.config.clone();
-        let motor = self
-            .catalogo
-            .motores
-            .get(&c.motor)
-            .ok_or("Motor no disponible")?;
-        c.paquetes_extra.push(self.navegador.clone());
-        c.paquetes_extra.extend(motor.paquetes.iter().cloned());
+        if c.motor != "ninguno" {
+            let motor = self
+                .catalogo
+                .motores
+                .get(&c.motor)
+                .ok_or("Motor no disponible")?;
+            c.paquetes_extra.extend(motor.paquetes.iter().cloned());
+        }
+        if self.navegador != "ninguno" {
+            c.paquetes_extra.push(self.navegador.clone());
+        }
         c.paquetes_extra.sort();
         c.paquetes_extra.dedup();
         c.validar()?;
@@ -181,5 +199,29 @@ mod tests {
             assert!(paquetes.split_whitespace().any(|p| p == nombre))
         }
         assert!(!paquetes.contains("onlyoffice-bin") && !paquetes.contains("us.zoom.Zoom"));
+    }
+    #[test]
+    fn revisa_sin_completar_pasos_opcionales_y_edita() {
+        let mut g = guia();
+        g.config.motor = "ninguno".into();
+        g.config.terminal = "ninguno".into();
+        g.navegador = "ninguno".into();
+        g.config.perfiles.clear();
+        g.revisar().unwrap();
+        assert_eq!(g.paso(), Resumen);
+        let texto = g.simular().unwrap();
+        for p in ["sway", "foot", "firefox", "ripgrep", "ninguno"] {
+            assert!(!texto
+                .lines()
+                .find(|s| s.starts_with("pacstrap"))
+                .unwrap()
+                .split_whitespace()
+                .any(|s| s == p));
+        }
+        g.confirmacion = g.config.disco.clone();
+        g.editar(2);
+        assert_eq!(g.paso(), Usuario);
+        g.revisar().unwrap();
+        assert!(!g.confirmado());
     }
 }
