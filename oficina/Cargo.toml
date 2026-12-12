@@ -1,0 +1,3 @@
+[workspace]
+members=["forja-calc-nucleo","forja-calc"]
+resolver="2"
