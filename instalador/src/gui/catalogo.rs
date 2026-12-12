@@ -10,46 +10,29 @@ pub struct Motor {
 pub struct Tema {
     pub paleta: BTreeMap<String, String>,
 }
-#[derive(Debug, Deserialize)]
-pub struct Perfil {
-    pub paquetes: Vec<Paquete>,
-}
-#[derive(Debug, Deserialize)]
-pub struct Paquete {
-    pub nombre: String,
-    pub origen: String,
-}
+use forja_install::perfiles::{self, Perfiles};
 #[derive(Debug)]
 pub struct Catalogo {
     pub motores: BTreeMap<String, Motor>,
     pub temas: BTreeMap<String, Tema>,
-    pub perfiles: BTreeMap<String, Perfil>,
+    pub perfiles: Perfiles,
 }
 impl Catalogo {
     pub fn leer(base: &Path) -> Resultado<Self> {
-        let motores = toml::from_str(&fs::read_to_string(
-            base.join("herramientas/forja-motor/motores.toml"),
-        )?)?;
+        let instalado = base.join("motores.toml");
+        let motores = toml::from_str(&fs::read_to_string(if instalado.is_file() {
+            instalado
+        } else {
+            base.join("herramientas/forja-motor/motores.toml")
+        })?)?;
         let mut temas = BTreeMap::new();
-        let mut perfiles = BTreeMap::new();
+        let perfiles = perfiles::leer(base)?;
         for dir in fs::read_dir(base.join("temas"))? {
             let dir = dir?;
             let path = dir.path().join("tema.toml");
             if path.is_file() {
                 temas.insert(
                     dir.file_name().to_string_lossy().to_string(),
-                    toml::from_str(&fs::read_to_string(path)?)?,
-                );
-            }
-        }
-        for archivo in fs::read_dir(base.join("perfiles"))? {
-            let path = archivo?.path();
-            if path.extension().is_some_and(|e| e == "toml") {
-                perfiles.insert(
-                    path.file_stem()
-                        .ok_or("perfil sin nombre")?
-                        .to_string_lossy()
-                        .to_string(),
                     toml::from_str(&fs::read_to_string(path)?)?,
                 );
             }

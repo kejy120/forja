@@ -5,7 +5,7 @@ use std::{
     io::{self, IsTerminal, Write},
 };
 type Resultado<T> = Result<T, Box<dyn std::error::Error>>;
-const USO:&str="forja-install [--experto | --respuestas forja.toml] [--simular | --ejecutar]\nSin argumentos: asistente experto y simulación. --ejecutar borra el disco completo tras confirmar.";
+const USO:&str="forja-install [--experto | --respuestas forja.toml] [--simular | --ejecutar]\nforja-install --listar-perfiles\nSin argumentos: asistente experto y simulación. --ejecutar borra el disco completo tras confirmar.";
 
 #[derive(Default)]
 struct Opciones {
@@ -51,6 +51,20 @@ fn main() -> Resultado<()> {
         .any(|arg| matches!(arg.as_str(), "-h" | "--help"))
     {
         println!("{USO}");
+        return Ok(());
+    }
+    if env::args().skip(1).eq(["--listar-perfiles".to_string()]) {
+        let catalogo = forja_install::perfiles::leer(&forja_install::perfiles::raiz())?;
+        for nombre in catalogo.keys() {
+            println!(
+                "{nombre}{}",
+                if nombre == forja_install::perfiles::RECOMENDADO {
+                    " (recomendado)"
+                } else {
+                    ""
+                }
+            );
+        }
         return Ok(());
     }
     let opts = opciones(env::args().skip(1))?;

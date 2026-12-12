@@ -85,20 +85,6 @@ impl Guia {
             .ok_or("Motor no disponible")?;
         c.paquetes_extra.push(self.navegador.clone());
         c.paquetes_extra.extend(motor.paquetes.iter().cloned());
-        for nombre in &c.perfiles {
-            let perfil = self
-                .catalogo
-                .perfiles
-                .get(nombre)
-                .ok_or("Perfil desconocido")?;
-            c.paquetes_extra.extend(
-                perfil
-                    .paquetes
-                    .iter()
-                    .filter(|p| p.origen == "repo")
-                    .map(|p| p.nombre.clone()),
-            );
-        }
         c.paquetes_extra.sort();
         c.paquetes_extra.dedup();
         c.validar()?;
@@ -130,7 +116,22 @@ mod tests {
         assert_eq!(g.config.motor, "sway");
         assert_eq!(g.catalogo.temas["forja"].paleta.len(), 16);
         assert_eq!(g.navegador, "firefox");
-        assert!(g.config.perfiles.is_empty());
+        assert_eq!(g.config.perfiles, ["rust-moderno"]);
+        for nombre in [
+            "dev",
+            "enterprise",
+            "gaming",
+            "seguridad",
+            "ia",
+            "ia-cuda",
+            "ia-rocm",
+            "datos",
+            "multimedia-diseno",
+            "rust-moderno",
+            "red-multiple",
+        ] {
+            assert!(g.catalogo.perfiles.contains_key(nombre));
+        }
     }
     #[test]
     fn pasos_y_confirmacion_no_persistente() {

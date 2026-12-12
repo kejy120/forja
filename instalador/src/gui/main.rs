@@ -1,6 +1,7 @@
 mod catalogo;
 mod pasos;
 use catalogo::Catalogo;
+use forja_install::perfiles;
 use iced::{
     widget::{
         button, checkbox, column, container, progress_bar, row, scrollable, text, text_input,
@@ -9,12 +10,9 @@ use iced::{
     Color, Element, Fill, Font, Task, Theme,
 };
 use pasos::{Guia, Paso::*, PASOS};
-use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let base = std::env::var_os("FORJA_RAIZ")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
+    let base = perfiles::raiz();
     let mut guia = Guia::nueva(Catalogo::leer(&base)?, catalogo::discos()?);
     if !std::path::Path::new("/sys/firmware/efi").exists() {
         guia.config.firmware = "bios".into();
@@ -29,6 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     guia,
                     aviso: String::new(),
                     bloqueado: false,
+                    apps: String::new(),
                 },
                 Task::none(),
             )
@@ -39,12 +38,15 @@ struct App {
     guia: Guia,
     aviso: String,
     bloqueado: bool,
+    apps: String,
 }
 #[derive(Clone, Debug)]
 enum Mensaje {
     Atras,
     Siguiente,
     Elegir(String),
+    RedMultiple(bool),
+    Apps(String),
     Ejecutar,
     Fin(Result<(), String>),
 }
@@ -86,6 +88,16 @@ impl App {
                 }
                 Resumen => g.confirmacion = v,
             },
+            Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
+            Mensaje::Apps(valor) => {
+                g.config.apps_extra = valor
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|nombre| !nombre.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                self.apps = valor;
+            }
             Mensaje::Ejecutar if g.confirmado() => match g.respuestas() {
                 Ok(config) => {
                     let ruta = std::mem::take(&mut g.confirmacion);
@@ -126,9 +138,13 @@ impl App {
  Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Usa letras minúsculas, dígitos, guion y guion bajo.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
  Motor=>for (k,m) in &g.catalogo.motores{cuerpo=cuerpo.push(opcion(k,&c.motor,&format!("{k} · {}",m.sesion),k=="sway"));},
  Tema=>for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=Color::parse(hex){muestras=muestras.push(container(iced::widget::Space::new(21,25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);},
- Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: sin perfiles. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."));for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count()),c.perfiles.contains(k)).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));}},
+ Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: rust-moderno. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."));for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count()),c.perfiles.contains(k)).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));} cuerpo = cuerpo
+ .push(checkbox("Activar varias conexiones a la vez", c.red_multiple).on_toggle(Mensaje::RedMultiple))
+ .push(text("Aplicaciones extra (separadas por comas; Distrobox como alternativa)"))
+ .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
  Resumen=>{
  cuerpo=cuerpo.push(text(format!("{} · {} · {} · {} · {}\n{} · {} · {} · {} · {}\nPerfiles: {}",c.disco,c.esquema,c.firmware,c.bootloader,c.locale,c.usuario,c.motor,c.tema,c.terminal,g.navegador,if c.perfiles.is_empty(){"ninguno".into()}else{c.perfiles.join(", ")})))
+ .push(text(format!("Varias conexiones: {}\nApps extra: {}", if c.red_multiple { "sí" } else { "no" }, if c.apps_extra.is_empty() { "ninguna".into() } else { c.apps_extra.join(", ") })))
  .push(text("Simulación · comandos previstos").size(21))
  .push(text(g.simular().unwrap_or_else(String::from)).font(Font::MONOSPACE).size(14))
  .push(text(format!("Acción irreversible. Para borrar {} escribe su ruta completa. Se requiere una terminal para las contraseñas.",c.disco)))

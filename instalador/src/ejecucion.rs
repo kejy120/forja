@@ -81,7 +81,7 @@ pub fn ejecutar_confirmado(c: &Config, confirmacion: &str) -> Resultado<()> {
     comprobar_destino(c)?;
     let status = Command::new("/usr/bin/bash")
         .env_clear()
-        .env("PATH", "/usr/bin:/usr/sbin")
+        .env("PATH", "/usr/local/bin:/usr/bin:/usr/sbin")
         .env("HOME", "/root")
         .env("TERM", "linux")
         .args(["-euo", "pipefail", "-c", &script])

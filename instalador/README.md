@@ -7,6 +7,7 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 cargo run -- --simular --respuestas forja.ejemplo.toml
 cargo run -- --experto
+cargo run -- --listar-perfiles
 ```
 
 Sin argumentos, el asistente solicita los campos y guarda `forja.toml` sin
@@ -22,10 +23,32 @@ Las claves LUKS y contraseñas se solicitan en vivo, nunca se guardan en TOML.
 
 Esquema GPT: ESP de 1 GiB en UEFI, o partición BIOS y `/boot` ext4 en BIOS.
 Solo la raíz admite LUKS. `motor` y `terminal` son nombres de paquetes Arch.
-El tema y los perfiles quedan guardados en `/etc/forja/forja.toml` para fases
-posteriores. `compilar` acepta nombres de repositorios de empaquetado oficiales.
+El tema y los perfiles elegidos quedan guardados en `/etc/forja/forja.toml`.
+`compilar` acepta nombres de repositorios de empaquetado oficiales.
 Incluye dependencias de compilación adicionales en `paquetes_extra` y prepara
 las claves de verificación necesarias. `makepkg` se ejecutará como el usuario.
+
+## Perfiles, red y aplicaciones
+
+`--listar-perfiles` enumera los nombres que admite `perfiles` en `forja.toml`.
+Omitir la clave selecciona `rust-moderno`. Usa `perfiles = []` para no agregar
+ninguno. En la TUI, marca los perfiles con Espacio. Ambos asistentes y el modo
+por respuestas incorporan a `pacstrap` únicamente sus paquetes oficiales.
+Si seleccionas Steam, el instalador habilita Multilib solo en el destino.
+`mptcpd` en `red-multiple` es de AUR y queda pendiente de instalación manual.
+Para IA acelerada, marca `ia-cuda` o `ia-rocm` según tu GPU, además de `ia`.
+
+```toml
+perfiles = ["rust-moderno", "red-multiple"]
+red_multiple = true
+apps_extra = ["htop", "org.gimp.GIMP"]
+```
+
+`red_multiple` configura las conexiones disponibles al primer arranque con
+red operativa, no durante la sesión live. Si falla, revisa el registro de
+`forja-red-inicial.service`. `apps_extra` instala cada nombre mediante
+`forja-app` como el usuario de destino, con Distrobox como alternativa. Puede
+pedir la contraseña de dicho usuario para instalar paquetes nativos.
 
 ## Asistente gráfico (Iced)
 
@@ -43,7 +66,7 @@ lectura. La primera opción disponible **no garantiza que el disco esté vacío*
 Comprueba siempre el modelo, tamaño y ruta antes de confirmar.
 
 La GUI convierte las selecciones al mismo `Config` que la TUI. Guarda el
-navegador y los paquetes de repositorio de los perfiles en `paquetes_extra`.
-No instala AUR ni Flatpak. El resumen muestra el plan sin ejecutarlo. Solo
+navegador y los paquetes adicionales del motor en `paquetes_extra`. El resumen
+muestra el plan sin ejecutarlo. Solo
 la acción «Borrar disco e instalar» con la ruta exacta escrita habilita la
 instalación. Inicia desde una terminal para responder a las contraseñas.

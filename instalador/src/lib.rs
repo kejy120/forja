@@ -1,6 +1,11 @@
 use serde::{Deserialize, Serialize};
 
 pub mod ejecucion;
+pub mod perfiles;
+
+fn perfiles_recomendados() -> Vec<String> {
+    vec![perfiles::RECOMENDADO.into()]
+}
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
@@ -17,8 +22,12 @@ pub struct Config {
     pub tema: String,
     pub terminal: String,
     pub shell: String,
-    #[serde(default)]
+    #[serde(default = "perfiles_recomendados")]
     pub perfiles: Vec<String>,
+    #[serde(default)]
+    pub red_multiple: bool,
+    #[serde(default)]
+    pub apps_extra: Vec<String>,
     #[serde(default)]
     pub paquetes_extra: Vec<String>,
     #[serde(default)]
@@ -45,6 +54,13 @@ fn disco(s: &str) -> bool {
             .is_some_and(|(a, b)| numero(a) && numero(b))
 }
 impl Config {
+    fn herramientas_opcionales(&self) -> impl Iterator<Item = &'static str> {
+        self.red_multiple
+            .then_some("forja-red")
+            .into_iter()
+            .chain((!self.apps_extra.is_empty()).then_some("forja-app"))
+    }
+
     // Todo dato interpolado debe pertenecer a una gramática cerrada, sin sintaxis de shell.
     pub fn validar(&self) -> Result<(), &'static str> {
         if !disco(&self.disco) {
@@ -95,6 +111,13 @@ impl Config {
         {
             return Err("nombre de paquete, perfil o tema inválido");
         }
+        if !self
+            .apps_extra
+            .iter()
+            .all(|s| paquete(s) && s.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric))
+        {
+            return Err("nombre de aplicación extra inválido");
+        }
         if !self.cflags.split(' ').all(|f| {
             matches!(
                 f,
@@ -118,6 +141,11 @@ impl Config {
 
 pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     c.validar()?;
+    let catalogo = if c.perfiles.is_empty() {
+        perfiles::Perfiles::new()
+    } else {
+        perfiles::leer(&perfiles::raiz()).map_err(|_| "No se pudo leer el catálogo de perfiles")?
+    };
     let d = &c.disco;
     let pref = if d.ends_with(|x: char| x.is_ascii_digit()) {
         format!("{d}p")
@@ -138,12 +166,16 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
             format!("{pref}3"),
         )
     };
-    let mut p = vec![
+    let mut p = Vec::new();
+    for herramienta in c.herramientas_opcionales() {
+        p.push(format!("command -v {herramienta} >/dev/null || {{ echo 'Falta {herramienta} en el medio live' >&2; exit 1; }}"));
+    }
+    p.extend([
         format!("sgdisk --zap-all {d}"),
         format!("sgdisk {layout} {d}"),
         format!("partprobe {d}"),
         "udevadm settle".into(),
-    ];
+    ]);
     let (root, opts) = if c.luks {
         p.push(format!("cryptsetup luksFormat --type luks2 {part}"));
         p.push(format!("cryptsetup open {part} forja_root"));
@@ -202,7 +234,40 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         pkgs.extend(["base-devel", "git"])
     }
     pkgs.extend(c.paquetes_extra.iter().map(String::as_str));
-    p.push(format!("pacstrap -K /mnt {}", pkgs.join(" ")));
+    if !c.apps_extra.is_empty() {
+        pkgs.extend([
+            "distrobox",
+            "podman",
+            "sudo",
+            "slirp4netns",
+            "fuse-overlayfs",
+        ]);
+    }
+    if c.red_multiple {
+        pkgs.extend(["iproute2", "iputils"]);
+    }
+    for nombre in &c.perfiles {
+        let perfil = catalogo.get(nombre).ok_or("Perfil desconocido")?;
+        pkgs.extend(
+            perfil
+                .paquetes
+                .iter()
+                .filter(|p| p.origen == "repo")
+                .map(|p| p.nombre.as_str()),
+        );
+    }
+    let mut vistos = std::collections::HashSet::new();
+    pkgs.retain(|p| vistos.insert(*p));
+    if pkgs.contains(&"steam") {
+        p.push("pacman_config=$(mktemp)\ntrap 'rm -f -- \"$pacman_config\"' EXIT\ncat /etc/pacman.conf > \"$pacman_config\"\nif ! pacman-conf --repo-list | grep -Fxq multilib; then printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> \"$pacman_config\"; fi".into());
+        p.push(format!(
+            "pacstrap -C \"$pacman_config\" -K /mnt {}",
+            pkgs.join(" ")
+        ));
+        p.push("install -m644 -- \"$pacman_config\" /mnt/etc/pacman.conf".into());
+    } else {
+        p.push(format!("pacstrap -K /mnt {}", pkgs.join(" ")));
+    }
     p.push("genfstab -U /mnt > /mnt/etc/fstab".into());
     p.push(format!(
         "arch-chroot /mnt ln -sf /usr/share/zoneinfo/{} /etc/localtime",
@@ -256,6 +321,36 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
             "arch-chroot /mnt bash -ec 'pacman -U /home/{u}/{pkg}/*.pkg.tar.zst'"
         ));
     }
+    for herramienta in c.herramientas_opcionales() {
+        p.push(format!(
+            r#"install -Dm755 -- "$(command -v {herramienta})" /mnt/usr/local/bin/{herramienta}"#
+        ));
+    }
+    if c.red_multiple {
+        p.push(
+            concat!(
+                "cat > /mnt/etc/systemd/system/forja-red-inicial.service <<'FORJA_RED'\n",
+                "[Unit]\nDescription=Activar conexiones múltiples de Forja\n",
+                "Wants=network-online.target\nAfter=network-online.target\n",
+                "ConditionPathExists=!/var/lib/forja-red-inicial/listo\n",
+                "[Service]\nType=oneshot\nStateDirectory=forja-red-inicial\n",
+                "ExecStart=/usr/bin/env forja-red configurar --todas\n",
+                "ExecStartPost=/usr/bin/touch /var/lib/forja-red-inicial/listo\n",
+                "[Install]\nWantedBy=multi-user.target\nFORJA_RED",
+            )
+            .into(),
+        );
+        p.push("arch-chroot /mnt systemctl enable forja-red-inicial.service".into());
+    }
+    if !c.apps_extra.is_empty() {
+        p.push("install -d -m755 /mnt/etc/sudoers.d".into());
+        p.push("install -m440 /dev/null /mnt/etc/sudoers.d/10-forja-wheel".into());
+        p.push("echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-forja-wheel".into());
+        let mut instaladas = std::collections::HashSet::new();
+        for app in c.apps_extra.iter().filter(|app| instaladas.insert(*app)) {
+            p.push(format!("arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-app instalar {app}"));
+        }
+    }
     p.push("umount -R /mnt".into());
     if c.luks {
         p.push("cryptsetup close forja_root".into())
@@ -268,6 +363,72 @@ mod tests {
     use super::*;
     fn ejemplo() -> Config {
         toml::from_str(include_str!("../forja.ejemplo.toml")).unwrap()
+    }
+    #[test]
+    fn perfiles_recomendados_y_seleccion_explicita() {
+        let sin_campo =
+            include_str!("../forja.ejemplo.toml").replace("perfiles = [\"rust-moderno\"]\n", "");
+        let mut c: Config = toml::from_str(&sin_campo).unwrap();
+        assert_eq!(c.perfiles, [perfiles::RECOMENDADO]);
+        assert!(plan(&c)
+            .unwrap()
+            .iter()
+            .any(|l| l.starts_with("pacstrap") && l.contains("uutils-coreutils")));
+        c = toml::from_str(&(sin_campo + "\nperfiles = []\n")).unwrap();
+        assert!(c.perfiles.is_empty());
+        assert!(!plan(&c).unwrap().join("\n").contains("uutils-coreutils"));
+        c.perfiles = vec!["dev".into(), "red-multiple".into(), "rust-moderno".into()];
+        let salida = plan(&c).unwrap();
+        let paquetes = salida.iter().find(|l| l.starts_with("pacstrap")).unwrap();
+        assert!(paquetes.split_whitespace().any(|p| p == "iproute2"));
+        assert_eq!(
+            paquetes
+                .split_whitespace()
+                .filter(|p| *p == "ripgrep")
+                .count(),
+            1
+        );
+        assert!(!paquetes.contains("mptcpd"));
+        assert!(!salida.join("\n").contains("forja-red configurar"));
+        c.perfiles.push("inexistente".into());
+        assert_eq!(plan(&c).unwrap_err(), "Perfil desconocido");
+    }
+    #[test]
+    fn gaming_configura_multilib_sin_modificar_pacman_del_live() {
+        let mut c = ejemplo();
+        c.perfiles = vec!["gaming".into()];
+        let salida = plan(&c).unwrap();
+        assert!(salida
+            .iter()
+            .any(|l| l.starts_with("pacstrap -C \"$pacman_config\"")
+                && l.split_whitespace().any(|p| p == "steam")));
+        assert!(salida
+            .iter()
+            .any(|l| l.starts_with("install -m644") && l.ends_with("/mnt/etc/pacman.conf")));
+    }
+    #[test]
+    fn opciones_inician_red_en_destino_y_pasan_apps_por_separado() {
+        let mut c = ejemplo();
+        c.red_multiple = true;
+        c.apps_extra = vec!["org.gimp.GIMP".into(), "htop".into(), "htop".into()];
+        let salida = plan(&c).unwrap();
+        assert!(salida[0].starts_with("command -v forja-red"));
+        assert!(salida[1].starts_with("command -v forja-app"));
+        let script = salida.join("\n");
+        assert!(script.contains("After=network-online.target"));
+        assert!(script.contains("ExecStart=/usr/bin/env forja-red configurar --todas"));
+        for app in ["org.gimp.GIMP", "htop"] {
+            assert_eq!(
+                script
+                    .lines()
+                    .filter(|l| l.starts_with("arch-chroot /mnt runuser -u forja --")
+                        && l.ends_with(&format!("forja-app instalar {app}")))
+                    .count(),
+                1
+            );
+        }
+        c.apps_extra = vec!["htop;id".into()];
+        assert_eq!(plan(&c).unwrap_err(), "nombre de aplicación extra inválido");
     }
     #[test]
     fn luks_btrfs_nvme() {

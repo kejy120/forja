@@ -50,7 +50,7 @@ descripcion = "Servicios de identidad"
 
 [[paquetes]]
 nombre = "adcli"
-origen = "repo"
+origen = "aur"
 descripcion = "Unión a Active Directory"
 
 [[paquetes]]
@@ -97,4 +97,3 @@ descripcion = "Mensajería de equipos"
 nombre = "us.zoom.Zoom"
 origen = "flatpak"
 descripcion = "Videoconferencias"
-
