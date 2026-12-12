@@ -1,0 +1,12 @@
+[General]
+Name=Forja
+ColorScheme=Forja
+[Colors:Window]
+BackgroundNormal={{base00.rgb}}
+ForegroundNormal={{base05.rgb}}
+[Colors:View]
+BackgroundNormal={{base01.rgb}}
+ForegroundNormal={{base05.rgb}}
+[Colors:Selection]
+BackgroundNormal={{base0D.rgb}}
+ForegroundNormal={{base00.rgb}}

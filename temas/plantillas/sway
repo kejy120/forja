@@ -1,0 +1,8 @@
+font pango:{{fuente}} 10
+output * bg {{fondo}} solid_color
+seat * xcursor_theme {{cursor}} 24
+client.focused {{base0D}} {{base01}} {{base05}} {{base09}} {{base0D}}
+client.unfocused {{base02}} {{base00}} {{base04}} {{base02}} {{base02}}
+bindsym Mod4+Return exec kitty
+bindsym Mod4+d exec wofi --show drun
+bindsym Mod4+q kill

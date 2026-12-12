@@ -1,0 +1,14 @@
+[General]
+ColorScheme=Forja
+fixed={{fuente}},10,-1,5,50,0,0,0,0,0
+[Icons]
+Theme={{iconos}}
+[Colors:Window]
+BackgroundNormal={{base00.rgb}}
+ForegroundNormal={{base05.rgb}}
+[Colors:View]
+BackgroundNormal={{base01.rgb}}
+ForegroundNormal={{base05.rgb}}
+[Colors:Selection]
+BackgroundNormal={{base0D.rgb}}
+ForegroundNormal={{base00.rgb}}

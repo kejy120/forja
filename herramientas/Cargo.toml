@@ -1,0 +1,9 @@
+[workspace]
+members = ["forja-tema", "forja-motor"]
+resolver = "2"
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive", "env"] }
+toml = "0.8"
+tempfile = "3"

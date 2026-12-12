@@ -1,0 +1,5 @@
+[font.normal]
+family = "{{fuente}}"
+[colors.primary]
+background = "{{base00}}"
+foreground = "{{base05}}"

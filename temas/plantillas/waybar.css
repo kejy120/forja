@@ -1,0 +1,3 @@
+* { font-family: "{{fuente}}"; }
+window#waybar { background: {{base00}}; color: {{base05}}; }
+#workspaces button.active { color: {{base0D}}; }

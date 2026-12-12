@@ -1,0 +1,15 @@
+layout {
+    background-color "{{fondo}}"
+    focus-ring {
+        active-color "{{base0D}}"
+        inactive-color "{{base02}}"
+    }
+}
+cursor {
+    xcursor-theme "{{cursor}}"
+}
+binds {
+    Mod+Return { spawn "kitty"; }
+    Mod+D { spawn "wofi" "--show" "drun"; }
+    Mod+Q { close-window; }
+}

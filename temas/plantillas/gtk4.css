@@ -1,0 +1,4 @@
+@define-color theme_bg_color {{base00}};
+@define-color theme_fg_color {{base05}};
+@define-color theme_selected_bg_color {{base0D}};
+window { background-color: {{base00}}; color: {{base05}}; }
