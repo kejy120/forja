@@ -1,9 +1,24 @@
-# Forja Calc
+# Forja Calc y Forja Texto
 
-Primera entrega de la fase 6. Workspace Rust independiente, GPL-3.0-or-later.
+Fase 6. Workspace Rust independiente, GPL-3.0-or-later.
 Implementación limpia basada en OOXML (ECMA-376) y crates abiertas, sin análisis de binarios propietarios.
 
-## Uso desde `oficina/`
+## Forja Texto desde `oficina/`
+
+```sh
+cargo run --locked -p forja-texto -- editar notas.docx
+cargo run --locked -p forja-texto -- ver notas.docx
+cargo run --locked -p forja-texto -- convertir notas.docx notas.txt
+cargo run --locked -p forja-texto -- convertir notas.docx notas.odt
+```
+
+El editor abre o crea DOCX y TXT UTF-8. Cada línea añade un párrafo. Prueba `:titulo Diario`, `:lista Viajar`, `:ver`, `:editar 2 Leer`, `:guardar` y `:salir`. `:borrar N` elimina un bloque completo, incluida una tabla. `:descartar` sale sin guardar. La numeración empieza en 1. Reemplazar un párrafo conserva su tipo, pero elimina el formato de sus tramos.
+
+`forja-texto-nucleo` lee y escribe WordprocessingML transicional (`word/document.xml` UTF-8, hasta 16 MiB y 500 000 nodos al leer). Admite negrita, cursiva y subrayado directos, títulos Heading1 a Heading9, listas de un nivel normalizadas a viñetas y tablas simples con un párrafo por celda. El editor no modifica celdas individuales.
+
+**Trabaja sobre copias.** Guardar reconstruye el paquete y convertir reemplaza el destino. No se conservan imágenes, macros, cabeceras, estilos personalizados, revisiones ni maquetación avanzada. TXT y ODT básico (ODF 1.3, solo exportación) aplanan el formato, con viñetas literales y tabuladores entre celdas.
+
+## Forja Calc desde `oficina/`
 
 ```sh
 cargo run --locked -p forja-calc -- ejemplo.xlsx
@@ -26,5 +41,5 @@ Prueba: escribe `10` en A1, `20` en A2 y `=SI(CONTAR(A1:A2)=2;SUMA(A1:A2);0)` en
 ## Hoja de ruta
 
 1. Ampliar compatibilidad con fórmulas entre hojas, fechas y estilos.
-2. Procesador de texto `.docx` basado en WordprocessingML.
-3. Presentaciones `.pptx` y soporte ODF.
+2. Ampliar la edición de tablas y el soporte de estilos DOCX.
+3. Presentaciones `.pptx` y lectura ODF.

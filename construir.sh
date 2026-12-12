@@ -8,7 +8,7 @@ preparar() {
     cargo build --release --locked --manifest-path instalador/Cargo.toml --target-dir instalador/target --features gui
     cargo build --release --locked --manifest-path oficina/Cargo.toml --target-dir oficina/target
     install -Dm755 -t "$bin" herramientas/target/release/forja-{tema,motor,perfil} \
-        instalador/target/release/forja-install{,-gui} oficina/target/release/forja-calc
+        instalador/target/release/forja-install{,-gui} oficina/target/release/forja-{calc,texto}
     install -Dm644 herramientas/forja-motor/motores.toml "$datos/motores.toml"
     cp -R temas perfiles "$datos/"
 }
