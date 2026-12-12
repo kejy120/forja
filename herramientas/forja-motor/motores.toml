@@ -1,0 +1,21 @@
+[hyprland]
+sesion = "Hyprland"
+paquetes = ["hyprland", "xdg-desktop-portal-hyprland", "kitty", "wofi", "waybar"]
+[sway]
+sesion = "sway"
+paquetes = ["sway", "swaybg", "kitty", "wofi", "waybar"]
+[niri]
+sesion = "niri-session"
+paquetes = ["niri", "kitty", "wofi", "waybar"]
+[plasma]
+sesion = "startplasma-wayland"
+paquetes = ["plasma-desktop", "plasma-workspace", "konsole"]
+[gnome]
+sesion = "gnome-session"
+paquetes = ["gnome-shell", "gnome-session", "gnome-control-center"]
+[xfce]
+sesion = "startxfce4"
+paquetes = ["xfce4", "xorg-server", "xorg-xinit"]
+[i3]
+sesion = "startx /usr/bin/i3"
+paquetes = ["i3-wm", "i3status", "xorg-server", "xorg-xinit"]
