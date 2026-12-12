@@ -10,10 +10,10 @@ toml = "0.8"
 ratatui = "0.29"
 crossterm = "0.28"
 iced = { version = "0.13", default-features = false, features = ["tiny-skia", "fira-sans"], optional = true }
-serde_json = {version = "1", optional = true}
+serde_json = "1"
 
 [features]
-gui = ["dep:iced", "dep:serde_json"]
+gui = ["dep:iced"]
 
 [[bin]]
 name = "forja-install-gui"

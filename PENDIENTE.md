@@ -29,7 +29,7 @@
 - **Instalador, flujo "cambiar a Forja en este mismo PC"** (crocodile, sol): consume el contrato anterior. Ejecuta el rescate antes de particionar y muestra una pantalla clara de lo que se borra.
 
 ## Pausa (2026-12-12 13:05)
-Todo pausado por límite de Codex. Tarea programada `sched_a4a66b23f62625a23c6c165826497509` (en 5 h, se reprograma cada 60 min si sigue limitado): termina el rescate en el mismo PC y luego bucle de calidad con meta 100 en seguridad, funcionalidad y estilo (`pruebas/calidad.md`). forja-migrar y forja-android ya están en commits, con Cargo.lock al día.
+Todo pausado por límite de Codex. Tarea programada `sched_926973bf923f2060a8cf6b4e9a2bcd78` (hoy 17:40, se reprograma cada 30 min si sigue limitado): termina el rescate en el mismo PC y luego bucle de calidad con meta 100 en seguridad, funcionalidad y estilo (`pruebas/calidad.md`). forja-migrar y forja-android ya están en commits, con Cargo.lock al día.
 
 ## Falta después
 - Instalador (rescate mismo PC): hecho solo USB externo (37a59da). Falta conectar `forja-migrar detectar` (hoy se escribe la partición a mano) y las estrategias reutilizar /home, espacio libre tras encoger, instalar al lado y migrar en primer arranque. Reanudar crocodile cuando dove termine detectar.

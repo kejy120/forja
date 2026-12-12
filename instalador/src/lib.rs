@@ -1,8 +1,12 @@
 use serde::{Deserialize, Serialize};
 
 pub mod ejecucion;
+pub mod mismo_pc;
 pub mod perfiles;
 
+fn estrategia_borrar() -> String {
+    "borrar".into()
+}
 fn perfiles_recomendados() -> Vec<String> {
     vec![perfiles::RECOMENDADO.into()]
 }
@@ -46,6 +50,16 @@ pub struct Config {
     pub rescatar_destino: String,
     #[serde(default)]
     pub tweaks: Vec<String>,
+    #[serde(default = "estrategia_borrar")]
+    pub estrategia: String,
+    #[serde(default)]
+    pub sistema_previo: String,
+    #[serde(default)]
+    pub home_existente: String,
+    #[serde(default)]
+    pub encoger: String,
+    #[serde(default)]
+    pub encoger_gib: u32,
     pub cflags: String,
 }
 
@@ -77,7 +91,7 @@ impl Config {
             .then_some("forja-red")
             .into_iter()
             .chain(self.necesita_apps().then_some("forja-app"))
-            .chain((!self.migrar_desde.is_empty() || self.rescata()).then_some("forja-migrar"))
+            .chain((!self.migrar_desde.is_empty() || self.rescata() || self.estrategia == "al_lado").then_some("forja-migrar"))
             .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
             .chain(self.prepara_android().then_some("forja-android"))
     }
@@ -171,6 +185,7 @@ impl Config {
         {
             return Err("origen o destino de rescate inválido");
         }
+        mismo_pc::validar(self)?;
         if !self.tweaks.iter().all(|id| paquete(id)) {
             return Err("identificador de ajuste inválido");
         }
@@ -235,12 +250,8 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         p.push(format!("forja-migrar rescatar --origen {} --destino \"$forja_rescate\" || {{ echo 'Rescate fallido. No se ha borrado nada.' >&2; exit 1; }}", c.rescatar_origen));
         p.push("forja-migrar verificar \"$forja_rescate\" || { echo 'El rescate no supera la verificación. No se ha borrado nada.' >&2; exit 1; }".into());
     }
-    p.extend([
-        format!("sgdisk --zap-all {d}"),
-        format!("sgdisk {layout} {d}"),
-        format!("partprobe {d}"),
-        "udevadm settle".into(),
-    ]);
+    let (ordenes, boot, part) = mismo_pc::particionado(c, layout, &boot, &part);
+    p.extend(ordenes);
     let (root, opts) = if c.luks {
         p.push(format!("cryptsetup luksFormat --type luks2 {part}"));
         p.push(format!("cryptsetup open {part} forja_root"));
@@ -351,6 +362,7 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     } else {
         p.push(format!("pacstrap -K /mnt {}", pkgs.join(" ")));
     }
+    p.extend(mismo_pc::montajes(c));
     p.push("genfstab -U /mnt > /mnt/etc/fstab".into());
     p.push(format!(
         "arch-chroot /mnt ln -sf /usr/share/zoneinfo/{} /etc/localtime",
@@ -447,6 +459,7 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         ));
         p.push("arch-chroot /mnt systemctl enable forja-android-inicial.service".into());
     }
+    p.extend(mismo_pc::primer_arranque(c));
     if c.necesita_apps() {
         p.push("install -d -m755 /mnt/etc/sudoers.d".into());
         p.push("install -m440 /dev/null /mnt/etc/sudoers.d/10-forja-wheel".into());
