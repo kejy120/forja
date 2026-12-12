@@ -55,6 +55,13 @@ ejecuta `forja-android preparar` al primer arranque, mediante
 `forja-android-inicial.service`, para usar APK como apps nativas.
 `android_google_play = true` añade `--google-play`.
 
+Para cambiar a Forja en el mismo PC, `rescatar_origen` (partición listada por
+`forja-migrar detectar --json`) y `rescatar_destino` (carpeta existente en un
+medio externo) copian tus datos con `forja-migrar rescatar` y los comprueban
+con `forja-migrar verificar` antes de borrar el disco. Si el destino está en
+el disco elegido o la verificación falla, la instalación se detiene sin
+tocar nada. Tras instalar, el rescate se importa en tu nueva cuenta.
+
 Puedes continuar dejando los valores recomendados, volver a editar o, en la
 GUI, omitir los pasos restantes y revisar el plan. El disco de destino y la
 confirmación de borrado siempre son obligatorios. En una instalación sin

@@ -41,6 +41,10 @@ pub struct Config {
     #[serde(default)]
     pub migrar_desde: String,
     #[serde(default)]
+    pub rescatar_origen: String,
+    #[serde(default)]
+    pub rescatar_destino: String,
+    #[serde(default)]
     pub tweaks: Vec<String>,
     pub cflags: String,
 }
@@ -73,7 +77,7 @@ impl Config {
             .then_some("forja-red")
             .into_iter()
             .chain(self.necesita_apps().then_some("forja-app"))
-            .chain((!self.migrar_desde.is_empty()).then_some("forja-migrar"))
+            .chain((!self.migrar_desde.is_empty() || self.rescata()).then_some("forja-migrar"))
             .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
             .chain(self.prepara_android().then_some("forja-android"))
     }
@@ -84,7 +88,12 @@ impl Config {
     }
 
     fn necesita_apps(&self) -> bool {
-        !self.apps_extra.is_empty() || !self.migrar_desde.is_empty()
+        !self.apps_extra.is_empty() || !self.migrar_desde.is_empty() || self.rescata()
+    }
+
+    /// Rescate del sistema previo a un medio externo antes de borrar el disco.
+    pub fn rescata(&self) -> bool {
+        !self.rescatar_origen.is_empty()
     }
 
     // Los valores interpolados deben pertenecer a una gramática cerrada o pasar por cita_shell.
@@ -148,6 +157,20 @@ impl Config {
         if self.migrar_desde.chars().any(char::is_control) {
             return Err("ruta de migración inválida");
         }
+        if self.rescatar_origen.is_empty() != self.rescatar_destino.is_empty() {
+            return Err("el rescate necesita origen y destino");
+        }
+        if self.rescata()
+            && (!self.rescatar_origen.strip_prefix("/dev/").is_some_and(|x| {
+                !x.is_empty()
+                    && !x.contains("..")
+                    && x.bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"/-_.".contains(&b))
+            }) || !self.rescatar_destino.starts_with('/')
+                || self.rescatar_destino.chars().any(char::is_control))
+        {
+            return Err("origen o destino de rescate inválido");
+        }
         if !self.tweaks.iter().all(|id| paquete(id)) {
             return Err("identificador de ajuste inválido");
         }
@@ -205,6 +228,12 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     }
     if !c.migrar_desde.is_empty() {
         p.push(format!("forja_origen=$(realpath -e -- {})\n[[ -f $forja_origen && -r $forja_origen ]] || {{ echo 'No se puede leer el archivo de migración' >&2; exit 1; }}", cita_shell(&c.migrar_desde)));
+    }
+    if c.rescata() {
+        // El rescate debe terminar y verificarse antes de cualquier orden destructiva.
+        p.push(format!("forja_rescate=$(realpath -m -- {dest})\nmkdir -p -- \"$forja_rescate\"\n[[ $(df --output=source -- \"$forja_rescate\" | tail -n1) != {d}* ]] || {{ echo 'El destino del rescate está en el disco que se va a borrar' >&2; exit 1; }}", dest = cita_shell(&c.rescatar_destino)));
+        p.push(format!("forja-migrar rescatar --origen {} --destino \"$forja_rescate\" || {{ echo 'Rescate fallido. No se ha borrado nada.' >&2; exit 1; }}", c.rescatar_origen));
+        p.push("forja-migrar verificar \"$forja_rescate\" || { echo 'El rescate no supera la verificación. No se ha borrado nada.' >&2; exit 1; }".into());
     }
     p.extend([
         format!("sgdisk --zap-all {d}"),
@@ -435,6 +464,14 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         p.push(format!("if ! arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-migrar importar /var/tmp/forja-importar.tar.zst; then echo 'La migración quedó incompleta. Conserva el archivo original y revisa los errores.' >&2; fi"));
         p.push("rm -f -- /mnt/var/tmp/forja-importar.tar.zst".into());
     }
+    if c.rescata() {
+        p.push("cp -a -- \"$forja_rescate\" /mnt/var/tmp/forja-rescate".into());
+        p.push(format!(
+            "arch-chroot /mnt chown -R {u} /var/tmp/forja-rescate"
+        ));
+        p.push(format!("if ! arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-migrar importar /var/tmp/forja-rescate; then echo 'La importación del rescate quedó incompleta. La copia original sigue en el medio externo.' >&2; fi"));
+        p.push("rm -rf -- /mnt/var/tmp/forja-rescate".into());
+    }
     if !c.tweaks.is_empty() {
         p.push(format!(
             "forja-tweaks aplicar {} --raiz /mnt",
@@ -530,6 +567,36 @@ mod tests {
         }
         c.tweaks = vec!["--raiz".into()];
         assert_eq!(plan(&c).unwrap_err(), "identificador de ajuste inválido");
+    }
+    #[test]
+    fn rescate_se_verifica_antes_de_borrar() {
+        let mut c = ejemplo();
+        c.rescatar_origen = "/dev/sda2".into();
+        assert_eq!(
+            plan(&c).unwrap_err(),
+            "el rescate necesita origen y destino"
+        );
+        c.rescatar_destino = "/run/media/usb/rescate".into();
+        let script = plan(&c).unwrap().join("\n");
+        let mut resto = script.as_str();
+        for orden in [
+            "command -v forja-migrar",
+            "El destino del rescate está en el disco",
+            "forja-migrar rescatar --origen /dev/sda2 --destino",
+            "forja-migrar verificar",
+            "sgdisk --zap-all",
+            "forja-migrar importar /var/tmp/forja-rescate",
+        ] {
+            resto = resto
+                .split_once(orden)
+                .unwrap_or_else(|| panic!("falta {orden}"))
+                .1;
+        }
+        c.rescatar_origen = "/dev/sda2;id".into();
+        assert_eq!(
+            plan(&c).unwrap_err(),
+            "origen o destino de rescate inválido"
+        );
     }
     #[test]
     fn android_se_prepara_al_primer_arranque() {

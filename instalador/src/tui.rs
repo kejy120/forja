@@ -54,6 +54,8 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "bootloader" => "systemd-boot (UEFI) / grub / limine",
             "apps_extra" => "Lista TOML de apps para forja-app, p. ej. [\"htop\", \"libreoffice\"]",
             "migrar_desde" => "Archivo de migración de confianza. Deja vacío para omitir.",
+            "rescatar_origen" => "Partición del sistema actual, p. ej. /dev/sda2 (forja-migrar detectar). Vacío omite.",
+            "rescatar_destino" => "Carpeta existente en un USB externo. Se verifica antes de borrar.",
             "tweaks" => "Lista TOML de IDs de forja-tweaks, p. ej. [\"zram\", \"fstrim\"].",
             "paquetes_extra" | "paquetes_excluir" | "compilar" => {
                 "Lista TOML, p. ej. [\"nano\", \"git\"]"

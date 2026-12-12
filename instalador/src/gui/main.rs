@@ -56,6 +56,8 @@ enum Mensaje {
     RedMultiple(bool),
     Android(bool),
     GooglePlay(bool),
+    RescateOrigen(String),
+    RescateDestino(String),
     Apps(String),
     PaquetesExtra(String),
     PaquetesExcluir(String),
@@ -115,6 +117,8 @@ impl App {
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
             Mensaje::Android(activar) => g.config.android = activar,
             Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
+            Mensaje::RescateOrigen(v) => g.config.rescatar_origen = v,
+            Mensaje::RescateDestino(v) => g.config.rescatar_destino = v,
             Mensaje::Apps(valor) => {
                 g.config.apps_extra = lista(&valor);
                 self.apps = valor;
@@ -182,7 +186,10 @@ impl App {
  .push(text("Aplicaciones extra (separadas por comas; Distrobox como alternativa)"))
  .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
  Importar=>cuerpo=cuerpo.push(text("Selecciona un archivo exportado de confianza, en un medio distinto al disco que se borrará. Deja vacío para omitir."))
- .push(text_input("Ruta al archivo de migración", &c.migrar_desde).on_input(Mensaje::Elegir).padding(12)),
+ .push(text_input("Ruta al archivo de migración", &c.migrar_desde).on_input(Mensaje::Elegir).padding(12))
+ .push(text("O rescata el sistema actual de este PC (forja-migrar detectar) a una carpeta de un USB externo. Se verifica antes de borrar nada."))
+ .push(text_input("Partición de origen, p. ej. /dev/sda2", &c.rescatar_origen).on_input(Mensaje::RescateOrigen).padding(12))
+ .push(text_input("Carpeta de destino en el USB", &c.rescatar_destino).on_input(Mensaje::RescateDestino).padding(12)),
  Ajustes=>cuerpo=cuerpo.push(text("IDs de forja-tweaks separados por comas. Consulta forja-tweaks listar. Deja vacío para omitir."))
  .push(text_input("p. ej. zram, fstrim", &self.tweaks).on_input(Mensaje::Elegir).padding(12)),
  Resumen=>{
