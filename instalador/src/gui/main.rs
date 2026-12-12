@@ -46,7 +46,7 @@ struct App {
     paquetes_extra: String,
     paquetes_excluir: String,
     tweaks: String,
-    sistemas: Vec<mismo_pc::Detectado>,
+    sistemas: Result<Vec<mismo_pc::Detectado>, String>,
 }
 #[derive(Clone, Debug)]
 enum Mensaje {
@@ -59,7 +59,7 @@ enum Mensaje {
     Android(bool),
     GooglePlay(bool),
     MismoPc(usize, &'static str),
-    EncogerGib(String),
+    SinMigracion,
     RescateDestino(String),
     Apps(String),
     PaquetesExtra(String),
@@ -121,13 +121,20 @@ impl App {
             Mensaje::Android(activar) => g.config.android = activar,
             Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
             Mensaje::MismoPc(i, estrategia) => {
-                if let Some(s) = self.sistemas.get(i) {
+                if let Some(s) = self.sistemas.as_ref().ok().and_then(|v| v.get(i)) {
                     if let Err(e) = mismo_pc::aplicar(&mut g.config, s, estrategia) {
                         self.aviso = e.into();
                     }
                 }
             }
-            Mensaje::EncogerGib(v) => g.config.encoger_gib = v.trim().parse().unwrap_or(0),
+            Mensaje::SinMigracion => {
+                g.config.estrategia = "borrar".into();
+                g.config.sistema_previo.clear();
+                g.config.sistema_uuid.clear();
+                g.config.home_existente.clear();
+                g.config.rescatar_origen.clear();
+                g.config.rescatar_destino.clear();
+            }
             Mensaje::RescateDestino(v) => g.config.rescatar_destino = v,
             Mensaje::Apps(valor) => {
                 g.config.apps_extra = lista(&valor);
@@ -180,8 +187,8 @@ impl App {
         let mut cuerpo = Column::new().spacing(12).width(Fill);
         match g.paso(){
  Idioma|Terminal|Navegador=>{let (actual,opciones)=match g.paso(){Idioma=>(&c.locale,vec!["es_ES.UTF-8","en_US.UTF-8"]),Terminal=>(&c.terminal,vec!["foot","kitty","alacritty","konsole","ninguno"]),_=>(&g.navegador,vec!["firefox","chromium","ninguno"])};for (i,v) in opciones.into_iter().enumerate(){cuerpo=cuerpo.push(opcion(v,actual,v,i==0));}},
- Disco=>{cuerpo=cuerpo.push(text("Se borrará todo el disco elegido. Verifica modelo y tamaño. Solo se muestran discos sin montar y con escritura."));if g.discos.is_empty(){cuerpo=cuerpo.push(text("No hay destinos disponibles."))}for(i,d)in g.discos.iter().enumerate(){cuerpo=cuerpo.push(opcion(&d.path,&c.disco,&format!("{}   {}   {}",d.path,d.model.as_deref().unwrap_or(""),d.size),i==0));}},
- Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Usa letras minúsculas, dígitos, guion y guion bajo.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
+ Disco=>{cuerpo=cuerpo.push(text("Verifica modelo y tamaño. Solo se muestran discos sin montar y con escritura. El resumen indica qué se modificará."));if g.discos.is_empty(){cuerpo=cuerpo.push(text("No hay destinos disponibles."))}for(i,d)in g.discos.iter().enumerate(){cuerpo=cuerpo.push(opcion(&d.path,&c.disco,&format!("{}   {}   {}",d.path,d.model.as_deref().unwrap_or(""),d.size),i==0));}},
+ Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Si reutilizas /home, usa el mismo nombre de usuario del sistema anterior.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
  Motor=>{cuerpo=cuerpo.push(opcion("ninguno",&c.motor,"Sin escritorio",false)); for (k,m) in &g.catalogo.motores{cuerpo=cuerpo.push(opcion(k,&c.motor,&format!("{k} · {}",m.sesion),k=="sway"));}},
  Tema=>{cuerpo=cuerpo.push(opcion("ninguno",&c.tema,"Sin tema",false)); for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=Color::parse(hex){muestras=muestras.push(container(iced::widget::Space::new(21,25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);}},
  Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: rust-moderno. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."))
@@ -197,15 +204,19 @@ impl App {
  .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
  Importar=>cuerpo=cuerpo.push(text("Selecciona un archivo exportado de confianza, en un medio distinto al disco que se borrará. Deja vacío para omitir."))
  .push(text_input("Ruta al archivo de migración", &c.migrar_desde).on_input(Mensaje::Elegir).padding(12))
- .push(text(if self.sistemas.is_empty() { "No se han encontrado otros sistemas en este PC.".to_string() } else { format!("Sistemas en este PC. Elegido: {} · estrategia {}", if c.sistema_previo.is_empty() { "ninguno" } else { &c.sistema_previo }, c.estrategia) }))
- .push(self.sistemas.iter().enumerate().fold(Column::new().spacing(6), |col, (i, s)| {
-     let mut fila = row![text(s.etiqueta()).width(Fill)].spacing(6);
-     for (e, _) in mismo_pc::ESTRATEGIAS { fila = fila.push(button(text(*e)).on_press(Mensaje::MismoPc(i, e))); }
-     col.push(fila)
+ .push(text(match &self.sistemas { Err(e) => e.clone(), Ok(v) if v.is_empty() => "No se han encontrado otros sistemas en este PC.".to_string(), Ok(_) => format!("Sistemas en este PC. Elegido: {} · estrategia {}", if c.sistema_previo.is_empty() { "ninguno" } else { &c.sistema_previo }, c.estrategia) }))
+ .push(button("Instalación limpia en disco vacío").on_press(Mensaje::SinMigracion))
+ .push(self.sistemas.as_deref().unwrap_or_default().iter().enumerate().fold(Column::new().spacing(6), |col, (i, s)| {
+     let mut opciones = column![text(s.etiqueta())].spacing(4);
+     for (e, etiqueta) in mismo_pc::ESTRATEGIAS {
+         if *e != "reutilizar_home" || s.home_separado.is_some() {
+             opciones = opciones.push(button(text(*etiqueta)).on_press(Mensaje::MismoPc(i, e)));
+         }
+     }
+     col.push(opciones)
  }))
- .push(text("Borrar o encoger exige rescatar antes a una carpeta de un USB externo. Se verifica antes de tocar el disco."))
- .push(text_input("Carpeta de rescate en el USB", &c.rescatar_destino).on_input(Mensaje::RescateDestino).padding(12))
- .push(text_input("Tamaño final en GiB si se encoge", &c.encoger_gib.to_string()).on_input(Mensaje::EncogerGib).padding(12)),
+ .push(text("El borrado de un sistema requiere una carpeta vacía en un USB externo. Para conservar particiones, prepara al menos 9 GiB contiguos de espacio sin asignar."))
+ .push(if c.rescatar_origen.is_empty() { column![] } else { column![text_input("Carpeta de rescate en el USB", &c.rescatar_destino).on_input(Mensaje::RescateDestino).padding(12)] }),
  Ajustes=>cuerpo=cuerpo.push(text("IDs de forja-tweaks separados por comas. Consulta forja-tweaks listar. Deja vacío para omitir."))
  .push(text_input("p. ej. zram, fstrim", &self.tweaks).on_input(Mensaje::Elegir).padding(12)),
  Resumen=>{
@@ -214,11 +225,13 @@ impl App {
  }
  cuerpo=cuerpo.push(text(format!("{} · {} · {} · {} · {}\n{} · {} · {} · {} · {}\nPerfiles: {}",c.disco,c.esquema,c.firmware,c.bootloader,c.locale,c.usuario,c.motor,c.tema,c.terminal,g.navegador,if c.perfiles.is_empty(){"ninguno".into()}else{c.perfiles.join(", ")})))
  .push(text(format!("Varias conexiones: {}\nApps extra: {}", if c.red_multiple { "sí" } else { "no" }, if c.apps_extra.is_empty() { "ninguna".into() } else { c.apps_extra.join(", ") })))
- .push(text("Simulación · comandos previstos").size(21))
- .push(text(g.simular().unwrap_or_else(String::from)).font(Font::MONOSPACE).size(14))
- .push(text(format!("Acción irreversible. Para borrar {} escribe su ruta completa. Se requiere una terminal para las contraseñas.",c.disco)))
+ .push(text("Impacto en el disco").size(21))
+ .push(text(mismo_pc::impacto(c)))
+ .push(text("Escribe la ruta completa del disco para confirmar. Se requiere una terminal para las contraseñas."))
  .push(text_input("Ruta del disco",&g.confirmacion).on_input(Mensaje::Elegir).padding(12))
- .push(button("Borrar disco e instalar").style(button::danger).on_press_maybe((g.confirmado()&&!self.bloqueado).then_some(Mensaje::Ejecutar)));
+ .push(button(if c.estrategia == "borrar" { "Borrar disco e instalar" } else { "Instalar conservando las particiones existentes" }).style(button::danger).on_press_maybe((g.confirmado()&&!self.bloqueado).then_some(Mensaje::Ejecutar)))
+ .push(text("Simulación · comandos previstos").size(21))
+ .push(text(g.simular().unwrap_or_else(String::from)).font(Font::MONOSPACE).size(14));
  }}
         let mut pie = row![button("Atrás")
             .on_press_maybe((g.indice > 0 && !self.bloqueado).then_some(Mensaje::Atras))]

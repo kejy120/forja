@@ -55,6 +55,8 @@ pub struct Config {
     #[serde(default)]
     pub sistema_previo: String,
     #[serde(default)]
+    pub sistema_uuid: String,
+    #[serde(default)]
     pub home_existente: String,
     #[serde(default)]
     pub encoger: String,
@@ -91,7 +93,10 @@ impl Config {
             .then_some("forja-red")
             .into_iter()
             .chain(self.necesita_apps().then_some("forja-app"))
-            .chain((!self.migrar_desde.is_empty() || self.rescata() || self.estrategia == "al_lado").then_some("forja-migrar"))
+            .chain(
+                (!self.migrar_desde.is_empty() || self.rescata() || self.estrategia == "al_lado")
+                    .then_some("forja-migrar"),
+            )
             .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
             .chain(self.prepara_android().then_some("forja-android"))
     }
@@ -102,7 +107,10 @@ impl Config {
     }
 
     fn necesita_apps(&self) -> bool {
-        !self.apps_extra.is_empty() || !self.migrar_desde.is_empty() || self.rescata()
+        !self.apps_extra.is_empty()
+            || !self.migrar_desde.is_empty()
+            || self.rescata()
+            || self.estrategia == "al_lado"
     }
 
     /// Rescate del sistema previo a un medio externo antes de borrar el disco.
@@ -245,10 +253,13 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         p.push(format!("forja_origen=$(realpath -e -- {})\n[[ -f $forja_origen && -r $forja_origen ]] || {{ echo 'No se puede leer el archivo de migración' >&2; exit 1; }}", cita_shell(&c.migrar_desde)));
     }
     if c.rescata() {
-        // El rescate debe terminar y verificarse antes de cualquier orden destructiva.
-        p.push(format!("forja_rescate=$(realpath -m -- {dest})\nmkdir -p -- \"$forja_rescate\"\n[[ $(df --output=source -- \"$forja_rescate\" | tail -n1) != {d}* ]] || {{ echo 'El destino del rescate está en el disco que se va a borrar' >&2; exit 1; }}", dest = cita_shell(&c.rescatar_destino)));
-        p.push(format!("forja-migrar rescatar --origen {} --destino \"$forja_rescate\" || {{ echo 'Rescate fallido. No se ha borrado nada.' >&2; exit 1; }}", c.rescatar_origen));
-        p.push("forja-migrar verificar \"$forja_rescate\" || { echo 'El rescate no supera la verificación. No se ha borrado nada.' >&2; exit 1; }".into());
+        p.push(format!("# forja-install rescata {} y autoriza el formateo antes de ejecutar el plan.\nforja_rescate=${{1:?Falta el rescate autorizado por forja-install}}\nforja-migrar verificar \"$forja_rescate\"", c.rescatar_origen));
+    }
+    if c.estrategia == "al_lado" {
+        p.push(format!("forja_uuid=$(blkid -s UUID -o value {})\n[[ $forja_uuid =~ ^[a-fA-F0-9-]+$ ]] || {{ echo 'No se pudo identificar un UUID de origen válido' >&2; exit 1; }}", c.sistema_previo));
+    }
+    if !c.sistema_previo.is_empty() && !c.sistema_uuid.is_empty() {
+        p.push(format!("[[ $(blkid -s UUID -o value {}) == {} ]] || {{ echo 'El UUID del origen cambió. No se modificó el disco.' >&2; exit 1; }}", c.sistema_previo, cita_shell(&c.sistema_uuid)));
     }
     let (ordenes, boot, part) = mismo_pc::particionado(c, layout, &boot, &part);
     p.extend(ordenes);
@@ -323,7 +334,10 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         ]);
     }
     if !c.migrar_desde.is_empty() {
-        pkgs.extend(["zstd", "flatpak"]);
+        pkgs.push("zstd");
+    }
+    if !c.migrar_desde.is_empty() || c.rescata() || c.estrategia == "al_lado" {
+        pkgs.push("flatpak");
     }
     if c.red_multiple {
         pkgs.extend(["iproute2", "iputils"]);
@@ -372,10 +386,19 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     p.push("arch-chroot /mnt locale-gen".into());
     p.push(format!("echo LANG={} > /mnt/etc/locale.conf", c.locale));
     let u = &c.usuario;
-    p.push(format!(
+    let crear_usuario = format!(
         "arch-chroot /mnt useradd -m -G wheel -s /usr/bin/{} {u}",
         c.shell
-    ));
+    );
+    if c.estrategia == "reutilizar_home" {
+        p.push(format!(r#"[[ -d /mnt/home/{u} && ! -L /mnt/home/{u} ]] || exit 1
+read -r forja_uid forja_gid < <(stat -c '%u %g' /mnt/home/{u})
+(( forja_uid >= 1000 && forja_gid >= 1000 )) || {{ echo 'UID o GID de /home no admitido' >&2; exit 1; }}
+arch-chroot /mnt groupadd -g "$forja_gid" {u}
+arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} {u}"#, shell = c.shell));
+    } else {
+        p.push(crear_usuario);
+    }
     p.push(format!("arch-chroot /mnt passwd {u}"));
     p.push("arch-chroot /mnt passwd root".into());
     p.push("arch-chroot /mnt systemctl enable NetworkManager".into());
@@ -408,6 +431,9 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
             }
             p.push(format!("cat > /mnt/boot/limine.conf <<EOF\n/Forja\n    protocol: linux\n    path: boot():/vmlinuz-{k}\n    module_path: boot():/initramfs-{k}.img\n    cmdline: $opts\nEOF"));
         }
+    }
+    if c.estrategia != "borrar" {
+        p.push(format!(r#"arch-chroot /mnt efibootmgr --create --disk {d} --part "$a" --label Forja --loader '\EFI\BOOT\BOOTX64.EFI'"#));
     }
     for pkg in &c.compilar {
         p.push(format!("arch-chroot /mnt runuser -u {u} -- git clone https://gitlab.archlinux.org/archlinux/packaging/packages/{pkg}.git /home/{u}/{pkg}"));
@@ -594,8 +620,8 @@ mod tests {
         let mut resto = script.as_str();
         for orden in [
             "command -v forja-migrar",
-            "El destino del rescate está en el disco",
-            "forja-migrar rescatar --origen /dev/sda2 --destino",
+            "rescata /dev/sda2 y autoriza el formateo",
+            "Falta el rescate autorizado por forja-install",
             "forja-migrar verificar",
             "sgdisk --zap-all",
             "forja-migrar importar /var/tmp/forja-rescate",

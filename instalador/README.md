@@ -1,6 +1,6 @@
 # forja-install
 
-Crate independiente. Desde `instalador/`:
+Crate del instalador. Desde `instalador/`:
 
 ```bash
 cargo test --locked
@@ -16,7 +16,7 @@ solo muestra el plan, no comprueba hardware ni ejecuta los pasos impresos.
 No redirijas su salida a una shell.
 
 **Experimental, sin probar en máquina virtual.** `--ejecutar` exige una TTY y
-teclear la ruta exacta del disco. Destruye todas sus particiones, sin rollback.
+teclear la ruta exacta del disco tras revisar el impacto de la estrategia.
 Requiere Archiso como root, `/mnt` vacío, red, las herramientas de particionado,
 formato y `arch-install-scripts`. La ISO mínima de fase 1 no incluye todo esto.
 Las claves LUKS y contraseñas se solicitan en vivo, nunca se guardan en TOML.
@@ -64,7 +64,7 @@ tocar nada. Tras instalar, el rescate se importa en tu nueva cuenta.
 
 Puedes continuar dejando los valores recomendados, volver a editar o, en la
 GUI, omitir los pasos restantes y revisar el plan. El disco de destino y la
-confirmación de borrado siempre son obligatorios. En una instalación sin
+confirmación del impacto siempre son obligatorios. En una instalación sin
 escritorio puedes elegir `ninguno` en motor, tema y terminal, y dejar vacía
 la selección de perfiles. La GUI también permite omitir el navegador.
 `paquetes_extra` agrega nombres a la instalación y `paquetes_excluir` los
@@ -80,6 +80,29 @@ que puede leer el archivo antes de particionar, y ejecuta la importación como
 el usuario de destino antes de desmontar el sistema. `tweaks` acepta IDs de
 `forja-tweaks listar`, como `fstrim` o `journald`, y aplica los cambios en el
 destino. Ambos campos son opcionales y están disponibles en la GUI y TUI.
+
+## Migrar en el mismo PC
+
+La TUI y la GUI listan los sistemas que encuentra `forja-migrar detectar --json`.
+Selecciona el sistema anterior y una opción:
+
+- **Borrar y rescatar.** Selecciona una carpeta existente y vacía en otro disco
+  USB montado. Se comprueba que la copia corresponde al origen y se vuelven a
+  verificar sus hashes antes de borrar. Si hay otra partición de datos no
+  cubierta, el instalador se detiene. El rescate no es una imagen del disco.
+  Sin rescate, el borrado solo se permite sobre un disco sin particiones ni firmas.
+- **Reutilizar `/home`.** Usa una partición `/home` separada del sistema detectado
+  y el mismo nombre de usuario. Se monta sin formatear y se conservan UID y GID.
+- **Espacio libre.** Usa espacio contiguo sin asignar. Si falta espacio, respalda
+  primero los datos y reduce la partición con las herramientas del sistema de
+  origen antes de iniciar Forja. El instalador no reduce particiones.
+- **Instalar al lado.** Instala en el espacio libre y, al primer arranque, rescata
+  e importa el sistema encontrado por UUID mediante `forja-migrar-inicial.service`.
+  Reserva espacio para la copia verificada, la copia temporal de importación y
+  los datos restaurados. Revisa el servicio con `journalctl -u forja-migrar-inicial`.
+
+Las tres opciones que conservan particiones requieren UEFI, GPT y al menos
+9 GiB contiguos sin asignar. No comparten la partición de arranque anterior.
 
 ## Asistente gráfico (Iced)
 
@@ -98,6 +121,6 @@ Comprueba siempre el modelo, tamaño y ruta antes de confirmar.
 
 La GUI convierte las selecciones al mismo `Config` que la TUI. Guarda el
 navegador y los paquetes adicionales del motor en `paquetes_extra`. El resumen
-muestra el plan sin ejecutarlo. Solo
-la acción «Borrar disco e instalar» con la ruta exacta escrita habilita la
-instalación. Inicia desde una terminal para responder a las contraseñas.
+muestra el plan sin ejecutarlo. La acción de instalar solo se habilita cuando
+escribes la ruta exacta del disco. Inicia desde una terminal para responder a
+las contraseñas.

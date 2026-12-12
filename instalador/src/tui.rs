@@ -33,7 +33,10 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
         })
         .collect();
     campos[0].1.clear();
-    let sistemas = mismo_pc::detectar();
+    let (sistemas, mut aviso) = match mismo_pc::detectar() {
+        Ok(v) => (v, String::new()),
+        Err(e) => (Vec::new(), e),
+    };
     if let Some((s, estrategia)) = elegir_mismo_pc(t, &sistemas)? {
         rellenar(&mut campos, s, estrategia)?;
     }
@@ -43,12 +46,16 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
     let mut seleccion = vec![perfiles::RECOMENDADO.to_string()];
     seleccion.retain(|nombre| catalogo.contains_key(nombre));
     let mut i = 0;
-    let mut aviso = String::new();
     loop {
         let (nombre, valor) = &campos[i];
         let pista = match *nombre {
-            "disco" => "Ruta completa, p. ej. /dev/vda. Se usará TODO el disco.",
+            "disco" => {
+                "Ruta del disco de destino, p. ej. /dev/vda. Revisa el impacto antes de confirmar."
+            }
             "firmware" => "uefi / bios",
+            "usuario" => {
+                "Para reutilizar /home, usa el mismo nombre de usuario del sistema detectado."
+            }
             "esquema" => "ext4 / btrfs / xfs",
             "luks" => "true / false",
             "red_multiple" => "true / false. Activa varias conexiones al primer arranque.",
@@ -58,13 +65,14 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "bootloader" => "systemd-boot (UEFI) / grub / limine",
             "apps_extra" => "Lista TOML de apps para forja-app, p. ej. [\"htop\", \"libreoffice\"]",
             "migrar_desde" => "Archivo de migración de confianza. Deja vacío para omitir.",
-            "rescatar_origen" => "Partición del sistema actual, p. ej. /dev/sda2 (forja-migrar detectar). Vacío omite.",
-            "rescatar_destino" => "Carpeta existente en un USB externo. Se verifica antes de borrar.",
+            "rescatar_origen" => "Origen del rescate elegido en la lista de sistemas.",
+            "rescatar_destino" => {
+                "Carpeta existente en un USB externo. Se verifica antes de borrar."
+            }
             "estrategia" => "borrar / reutilizar_home / espacio_libre / al_lado",
             "sistema_previo" => "Sistema elegido en la lista de forja-migrar detectar.",
+            "sistema_uuid" => "Identificador del sistema elegido.",
             "home_existente" => "Partición /home que se conserva sin formatear.",
-            "encoger" => "Partición a encoger (exige rescate). Vacío omite.",
-            "encoger_gib" => "Tamaño final en GiB de la partición encogida.",
             "tweaks" => "Lista TOML de IDs de forja-tweaks, p. ej. [\"zram\", \"fstrim\"].",
             "paquetes_extra" | "paquetes_excluir" | "compilar" => {
                 "Lista TOML, p. ej. [\"nano\", \"git\"]"
@@ -74,7 +82,22 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             _ => "Escribe el valor sin comillas.",
         };
         let titulo = format!(" Forja · Experto · {}/{} ", i + 1, campos.len());
-        let mut texto=format!("\n {nombre}\n {pista}\n\n > {valor}▏\n\n Enter: siguiente o guardar · ↑: atrás · Ctrl+U: limpiar · Esc: salir\n {aviso}");
+        let fijo = matches!(
+            *nombre,
+            "rescatar_origen"
+                | "estrategia"
+                | "sistema_previo"
+                | "sistema_uuid"
+                | "home_existente"
+                | "encoger"
+                | "encoger_gib"
+        );
+        let ayuda = if fijo {
+            "Solo lectura · Enter: siguiente · ↑: atrás · Esc: salir"
+        } else {
+            "Enter: siguiente o guardar · ↑: atrás · Ctrl+U: limpiar · Esc: salir"
+        };
+        let mut texto = format!("\n {nombre}\n {pista}\n\n > {valor}\n\n {ayuda}\n {aviso}");
         let es_perfil = *nombre == "perfiles";
         if es_perfil {
             let alto = usize::from(t.size()?.height.saturating_sub(7)).max(1);
@@ -136,9 +159,9 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
         match k.code {
             KeyCode::Esc => return Err("Cancelado".into()),
             KeyCode::Char('c') if ctrl => return Err("Cancelado".into()),
-            KeyCode::Char('u') if ctrl => campos[i].1.clear(),
-            KeyCode::Char(x) if !ctrl => campos[i].1.push(x),
-            KeyCode::Backspace => {
+            KeyCode::Char('u') if ctrl && !fijo => campos[i].1.clear(),
+            KeyCode::Char(x) if !ctrl && !fijo => campos[i].1.push(x),
+            KeyCode::Backspace if !fijo => {
                 campos[i].1.pop();
             }
             KeyCode::Up => i = i.saturating_sub(1),
@@ -159,11 +182,16 @@ fn elegir_mismo_pc<'a>(
     if sistemas.is_empty() {
         return Ok(None);
     }
-    let mut cursor = 0;
+    let mut cursor: usize = 0;
+    let mut aviso = "";
     loop {
+        let alto = usize::from(t.size()?.height.saturating_sub(13)).max(1);
+        let inicio = cursor.saturating_sub(alto - 1);
         let filas: Vec<String> = sistemas
             .iter()
             .enumerate()
+            .skip(inicio)
+            .take(alto)
             .map(|(n, s)| format!(" {} {}", if n == cursor { ">" } else { " " }, s.etiqueta()))
             .collect();
         let opciones: Vec<String> = mismo_pc::ESTRATEGIAS
@@ -172,7 +200,8 @@ fn elegir_mismo_pc<'a>(
             .map(|(n, (_, d))| format!(" {}: {d}", n + 1))
             .collect();
         let texto = format!(
-            "\n Sistemas encontrados en este PC:\n{}\n\n ↑/↓: elegir sistema · número: estrategia · n: instalación limpia · Esc: salir\n{}",
+            "\n Sistemas encontrados en este PC ({}/{}):\n{}\n\n ↑/↓: elegir sistema · número: estrategia · n: instalación limpia · Esc: salir\n{}\n {aviso}",
+            cursor + 1, sistemas.len(),
             filas.join("\n"),
             opciones.join("\n")
         );
@@ -184,7 +213,9 @@ fn elegir_mismo_pc<'a>(
                 f.area(),
             )
         })?;
-        let Event::Key(k) = event::read()? else { continue };
+        let Event::Key(k) = event::read()? else {
+            continue;
+        };
         if k.kind == KeyEventKind::Release {
             continue;
         }
@@ -198,7 +229,11 @@ fn elegir_mismo_pc<'a>(
                     .to_digit(10)
                     .and_then(|d| mismo_pc::ESTRATEGIAS.get((d as usize).wrapping_sub(1)))
                 {
-                    return Ok(Some((&sistemas[cursor], e)));
+                    if *e == "reutilizar_home" && sistemas[cursor].home_separado.is_none() {
+                        aviso = "Este sistema no tiene /home separado";
+                    } else {
+                        return Ok(Some((&sistemas[cursor], e)));
+                    }
                 }
             }
             _ => {}
@@ -216,6 +251,7 @@ fn rellenar(
         match *k {
             "estrategia" => *v = c.estrategia.clone(),
             "sistema_previo" => *v = c.sistema_previo.clone(),
+            "sistema_uuid" => *v = c.sistema_uuid.clone(),
             "home_existente" => *v = c.home_existente.clone(),
             "encoger" => *v = c.encoger.clone(),
             "rescatar_origen" => *v = c.rescatar_origen.clone(),
@@ -271,8 +307,14 @@ fn mismo_pc_rellena_campos() {
             (k, v.trim_matches('"').to_string())
         })
         .collect();
-    let s = &mismo_pc::parsear(r#"[{"dispositivo":"/dev/vda2","home_separado":"/dev/vda3"}]"#).unwrap()[0];
+    let s = &mismo_pc::parsear(
+        r#"[{"dispositivo":"/dev/vda2","uuid":"1234","home_separado":"/dev/vda3"}]"#,
+    )
+    .unwrap()[0];
     rellenar(&mut campos, s, "reutilizar_home").unwrap();
     let c = respuestas(&campos).unwrap();
-    assert_eq!((c.estrategia.as_str(), c.home_existente.as_str()), ("reutilizar_home", "/dev/vda3"));
+    assert_eq!(
+        (c.estrategia.as_str(), c.home_existente.as_str()),
+        ("reutilizar_home", "/dev/vda3")
+    );
 }

@@ -5,7 +5,7 @@ use std::{
     io::{self, IsTerminal, Write},
 };
 type Resultado<T> = Result<T, Box<dyn std::error::Error>>;
-const USO:&str="forja-install [--experto | --respuestas forja.toml] [--simular | --ejecutar]\nforja-install --listar-perfiles\nSin argumentos: asistente experto y simulación. --ejecutar borra el disco completo tras confirmar.";
+const USO:&str="forja-install [--experto | --respuestas forja.toml] [--simular | --ejecutar]\nforja-install --listar-perfiles\nSin argumentos: asistente experto y simulación. --ejecutar aplica la estrategia tras confirmar su impacto.";
 
 #[derive(Default)]
 struct Opciones {
@@ -37,7 +37,8 @@ fn ejecutar(c: &Config) -> Resultado<()> {
         return Err("Confirmación interactiva obligatoria".into());
     }
     eprint!(
-        "Se BORRARÁ TODO en {}. Escribe la ruta completa del disco: ",
+        "{}\nEscribe la ruta completa del disco ({}): ",
+        forja_install::mismo_pc::impacto(c),
         c.disco
     );
     io::stderr().flush()?;

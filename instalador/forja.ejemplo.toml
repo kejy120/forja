@@ -25,6 +25,7 @@ migrar_desde = ""
 tweaks = []
 estrategia = "borrar"
 sistema_previo = ""
+sistema_uuid = ""
 home_existente = ""
 encoger = ""
 encoger_gib = 0

@@ -4,15 +4,22 @@ use crate::Config;
 use serde::Deserialize;
 
 pub const ESTRATEGIAS: &[(&str, &str)] = &[
-    ("borrar", "Borrar el disco (exige rescate verificado si hay un sistema)"),
-    ("reutilizar_home", "Reutilizar el /home existente sin formatearlo"),
-    ("espacio_libre", "Instalar en el espacio libre (opcionalmente tras encoger)"),
+    (
+        "borrar",
+        "Borrar el disco (exige rescate verificado si hay un sistema)",
+    ),
+    (
+        "reutilizar_home",
+        "Reutilizar el /home existente sin formatearlo",
+    ),
+    ("espacio_libre", "Instalar en espacio libre ya disponible"),
     ("al_lado", "Instalar al lado y migrar en el primer arranque"),
 ];
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct Detectado {
     pub dispositivo: String,
+    pub uuid: String,
     #[serde(default)]
     pub nombre: String,
     #[serde(default)]
@@ -27,9 +34,23 @@ pub struct Detectado {
 
 impl Detectado {
     pub fn etiqueta(&self) -> String {
-        let usuarios = if self.usuarios.is_empty() { "sin usuarios".into() } else { self.usuarios.join(", ") };
-        let home = self.home_separado.as_deref().map(|h| format!(" · /home en {h}")).unwrap_or_default();
-        format!("{} · {} ({}){home} · {usuarios}", self.dispositivo, self.nombre, self.tipo)
+        let usuarios = if self.usuarios.is_empty() {
+            "sin usuarios".into()
+        } else {
+            self.usuarios.join(", ")
+        };
+        let home = self
+            .home_separado
+            .as_deref()
+            .map(|h| format!(" · /home en {h}"))
+            .unwrap_or_default();
+        format!(
+            "{} · {} ({}){home} · {usuarios}",
+            self.dispositivo, self.nombre, self.tipo
+        )
+        .chars()
+        .filter(|x| !x.is_control())
+        .collect()
     }
 }
 
@@ -37,43 +58,68 @@ pub fn parsear(json: &str) -> Result<Vec<Detectado>, String> {
     serde_json::from_str(json).map_err(|e| format!("Salida de forja-migrar detectar inválida: {e}"))
 }
 
-/// Ejecuta `forja-migrar detectar --json`. Sin la herramienta devuelve lista vacía.
-pub fn detectar() -> Vec<Detectado> {
-    std::process::Command::new("forja-migrar")
+/// Ejecuta `forja-migrar detectar --json` sin confundir un fallo con una lista vacía.
+pub fn detectar() -> Result<Vec<Detectado>, String> {
+    let salida = std::process::Command::new("forja-migrar")
         .args(["detectar", "--json"])
         .output()
-        .ok()
-        .filter(|s| s.status.success())
-        .and_then(|s| parsear(&String::from_utf8_lossy(&s.stdout)).ok())
-        .unwrap_or_default()
+        .map_err(|e| format!("No se pudo iniciar forja-migrar: {e}"))?;
+    if !salida.status.success() {
+        return Err(format!(
+            "No se pudieron detectar sistemas: {}",
+            String::from_utf8_lossy(&salida.stderr).trim()
+        ));
+    }
+    parsear(&String::from_utf8_lossy(&salida.stdout))
 }
 
 /// Rellena la configuración desde el sistema elegido, sin que el usuario teclee particiones.
 pub fn aplicar(c: &mut Config, s: &Detectado, estrategia: &str) -> Result<(), &'static str> {
+    let home = match estrategia {
+        "reutilizar_home" => s
+            .home_separado
+            .as_deref()
+            .ok_or("Ese sistema no tiene un /home separado")?,
+        "borrar" | "espacio_libre" | "al_lado" => "",
+        _ => return Err("estrategia desconocida"),
+    };
+    if !particion(&s.dispositivo)
+        || (!home.is_empty() && (!particion(home) || home == s.dispositivo))
+    {
+        return Err("Particiones detectadas inválidas");
+    }
     c.estrategia = estrategia.into();
     c.sistema_previo = s.dispositivo.clone();
-    c.home_existente.clear();
+    c.sistema_uuid = s.uuid.clone();
+    c.home_existente = home.into();
     c.encoger.clear();
-    c.rescatar_origen.clear();
-    match estrategia {
-        "borrar" => c.rescatar_origen = s.dispositivo.clone(),
-        "reutilizar_home" => {
-            c.home_existente = s.home_separado.clone().ok_or("Ese sistema no tiene un /home separado")?;
-        }
-        "espacio_libre" => {
-            if matches!(s.fs.as_str(), "ntfs" | "ext4") {
-                c.encoger = s.dispositivo.clone();
-            }
-        }
-        "al_lado" => {}
-        _ => return Err("estrategia desconocida"),
+    c.encoger_gib = 0;
+    c.rescatar_origen = if estrategia == "borrar" {
+        s.dispositivo.clone()
+    } else {
+        String::new()
+    };
+    if c.rescatar_origen.is_empty() {
+        c.rescatar_destino.clear();
     }
     Ok(())
 }
 
+pub fn impacto(c: &Config) -> String {
+    match c.estrategia.as_str() {
+        "borrar" => format!("Se borrarán la tabla de particiones y TODO el contenido de {}. El rescate conserva datos de usuario, no una imagen del disco.", c.disco),
+        "reutilizar_home" => format!("Solo se formatearán particiones nuevas en {}. {} se montará como /home sin formatear.", c.disco, c.home_existente),
+        "al_lado" => format!("Solo se formatearán particiones nuevas en {}. Se conserva {} para migrar al primer arranque.", c.disco, c.sistema_previo),
+        _ => format!("Solo se formatearán particiones nuevas en {}. No se encogerán ni formatearán las existentes.", c.disco),
+    }
+}
+
 fn particion(s: &str) -> bool {
     s.strip_prefix("/dev/").is_some_and(|x| {
-        !x.is_empty() && !x.contains("..") && x.bytes().all(|b| b.is_ascii_alphanumeric() || b"/-_.".contains(&b))
+        !x.is_empty()
+            && !x.contains("..")
+            && x.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/-_.".contains(&b))
     })
 }
 
@@ -89,7 +135,7 @@ pub fn validar(c: &Config) -> Result<(), &'static str> {
             }
         }
         "reutilizar_home" => {
-            if !particion(&c.home_existente) {
+            if !previo || !particion(&c.home_existente) || c.home_existente == c.sistema_previo {
                 return Err("reutilizar_home necesita la partición /home existente");
             }
         }
@@ -101,46 +147,79 @@ pub fn validar(c: &Config) -> Result<(), &'static str> {
         }
         _ => return Err("estrategia: borrar, reutilizar_home, espacio_libre o al_lado"),
     }
-    if !c.encoger.is_empty() {
-        if c.estrategia != "espacio_libre" || !particion(&c.encoger) || c.encoger_gib == 0 {
-            return Err("encoger solo con espacio_libre, una partición y un tamaño en GiB");
-        }
-        if !c.rescata() {
-            return Err("Encoger una partición exige rescate verificado");
-        }
+    if !c.encoger.is_empty() || c.encoger_gib != 0 {
+        return Err("El instalador no encoge particiones. Libera el espacio antes de instalar.");
     }
-    if c.estrategia != "borrar" && c.luks {
-        return Err("LUKS solo está disponible al borrar el disco");
+    if c.estrategia != "borrar" && (c.luks || c.firmware != "uefi" || c.rescata()) {
+        return Err(
+            "Conservar particiones requiere UEFI, sin LUKS ni rescate previo en el instalador",
+        );
     }
     Ok(())
 }
 
 /// Órdenes de particionado. Devuelve (órdenes, arranque, raíz).
 /// Fuera de "borrar" solo se crean particiones nuevas en espacio libre.
-pub fn particionado(c: &Config, layout: &str, boot: &str, part: &str) -> (Vec<String>, String, String) {
+pub fn particionado(
+    c: &Config,
+    layout: &str,
+    boot: &str,
+    part: &str,
+) -> (Vec<String>, String, String) {
     let d = &c.disco;
     if c.estrategia == "borrar" {
         return (
-            vec![format!("sgdisk --zap-all {d}"), format!("sgdisk {layout} {d}"), format!("partprobe {d}"), "udevadm settle".into()],
+            vec![
+                format!("sgdisk --zap-all {d}"),
+                format!("sgdisk {layout} {d}"),
+                format!("partprobe {d}"),
+                "udevadm settle".into(),
+            ],
             boot.into(),
             part.into(),
         );
     }
-    let mut p = Vec::new();
-    if !c.encoger.is_empty() {
-        let e = &c.encoger;
-        let n = c.encoger_gib;
-        p.push(format!("forja_numero=$(lsblk -no PARTN {e})\n[[ $(lsblk -no PKNAME {e}) == $(basename {d}) ]] || {{ echo 'La partición a encoger no está en {d}' >&2; exit 1; }}"));
-        p.push(format!("case $(lsblk -no FSTYPE {e}) in\n  ntfs) ntfsresize -f -s {n}G {e} ;;\n  ext4) e2fsck -fy {e} && resize2fs {e} {n}G ;;\n  *) echo 'Solo se encoge NTFS o ext4' >&2; exit 1 ;;\nesac || {{ echo 'No se pudo encoger. No se ha tocado la tabla.' >&2; exit 1; }}"));
-        p.push(format!("echo ',{n}G' | sfdisk --no-reread -N \"$forja_numero\" {d}"));
-    }
-    let nuevo = if c.firmware == "uefi" { "-n0:0:+1G -t0:ef00 -n0:0:0 -t0:8300" } else { "-n0:0:+1G -t0:8300 -n0:0:0 -t0:8300" };
-    p.push(format!("forja_antes=$(lsblk -nrpo NAME {d})"));
-    p.push(format!("sgdisk {nuevo} {d}"));
-    p.push(format!("partprobe {d}"));
-    p.push("udevadm settle".into());
-    p.push(format!("mapfile -t forja_nuevas < <(comm -13 <(sort <<<\"$forja_antes\") <(lsblk -nrpo NAME {d} | sort))\n[[ ${{#forja_nuevas[@]}} -eq 2 ]] || {{ echo 'No hay espacio libre suficiente en {d}' >&2; exit 1; }}\nforja_boot=${{forja_nuevas[0]}}\nforja_raiz=${{forja_nuevas[1]}}"));
-    (p, "$forja_boot".into(), "$forja_raiz".into())
+    let pref = if d.ends_with(|x: char| x.is_ascii_digit()) {
+        format!("{d}p")
+    } else {
+        d.clone()
+    };
+    let script = format!(
+        r#"export LC_ALL=C
+[[ $(lsblk -dno PTTYPE {d}) == gpt ]] || {{ echo 'Se requiere una tabla GPT existente' >&2; exit 1; }}
+forja_inicio=$(sgdisk -F {d})
+forja_fin=$(sgdisk -E {d})
+forja_sector=$(blockdev --getss {d})
+[[ $forja_inicio =~ ^[0-9]+$ && $forja_fin =~ ^[0-9]+$ && $forja_sector =~ ^(512|4096)$ ]] || exit 1
+forja_raiz_inicio=$((forja_inicio + 1073741824 / forja_sector))
+(( forja_inicio > 0 && (forja_fin - forja_raiz_inicio + 1) * forja_sector >= 8589934592 )) || {{ echo 'Se requieren al menos 9 GiB contiguos de espacio libre' >&2; exit 1; }}
+forja_lista=$(lsblk -lnro KNAME {d})
+declare -A forja_ocupadas=()
+while read -r dev; do
+    if [[ -r /sys/class/block/$dev/partition ]]; then
+        read -r n < "/sys/class/block/$dev/partition"
+        forja_ocupadas[$n]=1
+    fi
+done <<< "$forja_lista"
+forja_slots=()
+for ((n=1; n<=128; n++)); do
+    if [[ ! ${{forja_ocupadas[$n]+x}} ]]; then
+        forja_slots+=("$n")
+        if (( ${{#forja_slots[@]}} == 2 )); then break; fi
+    fi
+done
+(( ${{#forja_slots[@]}} == 2 )) || {{ echo 'No hay dos entradas GPT disponibles' >&2; exit 1; }}
+a=${{forja_slots[0]}} b=${{forja_slots[1]}}
+forja_boot={pref}$a forja_raiz={pref}$b
+[[ ! -e $forja_boot && ! -e $forja_raiz ]] || exit 1
+forja_layout=("-n$a:$forja_inicio:$((forja_raiz_inicio - 1))" "-t$a:ef00" "-n$b:$forja_raiz_inicio:$forja_fin" "-t$b:8300")
+sgdisk -P "${{forja_layout[@]}}" {d}
+sgdisk "${{forja_layout[@]}}" {d}
+partprobe {d}
+udevadm settle
+[[ -b $forja_boot && -b $forja_raiz ]] || exit 1"#
+    );
+    (vec![script], "$forja_boot".into(), "$forja_raiz".into())
 }
 
 /// Órdenes tras montar la raíz y antes de genfstab.
@@ -148,7 +227,10 @@ pub fn montajes(c: &Config) -> Vec<String> {
     if c.estrategia != "reutilizar_home" {
         return Vec::new();
     }
-    vec![format!("mount --mkdir {} /mnt/home", c.home_existente)]
+    vec![format!(
+        "mount -o nosuid,nodev --mkdir {} /mnt/home",
+        c.home_existente
+    )]
 }
 
 /// Servicio de migración del sistema previo en el primer arranque.
@@ -156,20 +238,38 @@ pub fn primer_arranque(c: &Config) -> Vec<String> {
     if c.estrategia != "al_lado" {
         return Vec::new();
     }
-    let (u, o) = (&c.usuario, &c.sistema_previo);
+    let u = &c.usuario;
     vec![
-        format!(concat!(
+        format!(r#"cat > /mnt/usr/local/bin/forja-migrar-inicial <<'FORJA_GUIÓN'
+#!/usr/bin/bash
+set -euo pipefail
+umask 077
+estado=/var/lib/forja-migrar-inicial
+migrar=/usr/local/bin/forja-migrar
+if [[ ! -d $estado/copia ]]; then
+    pendiente=$(mktemp -d "$estado/copia.XXXXXXXX")
+    trap 'rm -rf -- "$pendiente"' EXIT
+    "$migrar" rescatar --origen "$1" --destino "$pendiente"
+    mv -T -- "$pendiente" "$estado/copia"
+fi
+"$migrar" verificar "$estado/copia"
+temporal=$(mktemp -d /var/tmp/forja-importar.XXXXXXXX)
+trap 'rm -rf -- "$temporal"' EXIT
+cp -a "$estado/copia/." "$temporal"
+chown -R {u} "$temporal"
+runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin "$migrar" importar "$temporal"
+FORJA_GUIÓN
+chmod 0755 /mnt/usr/local/bin/forja-migrar-inicial"#),
+        concat!(
             "cat > /mnt/etc/systemd/system/forja-migrar-inicial.service <<'FORJA_MIGRAR'\n",
-            "[Unit]\nDescription=Migrar el sistema anterior a Forja\n",
+            "[Unit]\nDescription=Migrar el sistema anterior a Forja\nWants=network-online.target\nAfter=network-online.target\n",
             "ConditionPathExists=!/var/lib/forja-migrar-inicial/listo\n",
-            "[Service]\nType=oneshot\nStateDirectory=forja-migrar-inicial\n",
-            "ExecStart=/usr/bin/env forja-migrar rescatar --origen {o} --destino /var/lib/forja-migrar-inicial/copia\n",
-            "ExecStart=/usr/bin/env forja-migrar verificar /var/lib/forja-migrar-inicial/copia\n",
-            "ExecStart=/usr/bin/chown -R {u} /var/lib/forja-migrar-inicial/copia\n",
-            "ExecStart=/usr/bin/runuser -u {u} -- env HOME=/home/{u} forja-migrar importar /var/lib/forja-migrar-inicial/copia\n",
+            "[Service]\nType=oneshot\nStateDirectory=forja-migrar-inicial\nUMask=0077\n",
+            "ExecStart=/usr/local/bin/forja-migrar-inicial @ORIGEN@\n",
             "ExecStartPost=/usr/bin/touch /var/lib/forja-migrar-inicial/listo\n",
-            "[Install]\nWantedBy=multi-user.target\nFORJA_MIGRAR"
-        ), o = o, u = u),
+            "[Install]\nWantedBy=multi-user.target\nFORJA_MIGRAR\n",
+            "sed -i \"s/@ORIGEN@/$forja_uuid/\" /mnt/etc/systemd/system/forja-migrar-inicial.service"
+        ).into(),
         "arch-chroot /mnt systemctl enable forja-migrar-inicial.service".into(),
     ]
 }
@@ -203,7 +303,10 @@ mod pruebas {
         aplicar(&mut c, &v[0], "borrar").unwrap();
         assert_eq!(c.rescatar_origen, "/dev/vda2");
         c.rescatar_origen.clear();
-        assert_eq!(c.validar(), Err("No se formatea un disco con un sistema sin rescate verificado"));
+        assert_eq!(
+            c.validar(),
+            Err("No se formatea un disco con un sistema sin rescate verificado")
+        );
     }
 
     #[test]
@@ -214,27 +317,32 @@ mod pruebas {
         aplicar(&mut c, &v[0], "reutilizar_home").unwrap();
         let s = crate::plan(&c).unwrap().join("\n");
         assert!(!s.contains("--zap-all"), "{s}");
-        assert!(!s.lines().any(|l| l.starts_with("mkfs") && l.contains("/dev/vda3")));
-        assert!(s.contains("mount --mkdir /dev/vda3 /mnt/home"));
+        assert!(!s
+            .lines()
+            .any(|l| l.starts_with("mkfs") && l.contains("/dev/vda3")));
+        assert!(s.contains("mount -o nosuid,nodev --mkdir /dev/vda3 /mnt/home"));
         let montar = s.find("/mnt/home").unwrap();
         assert!(montar < s.find("genfstab").unwrap());
         assert!(s.contains("mkfs.ext4 -F $forja_raiz"));
+        assert!(s.contains("useradd -M -u \"$forja_uid\""));
+        assert!(impacto(&c).contains("/dev/vda3 se montará como /home sin formatear"));
     }
 
     #[test]
-    fn espacio_libre_encoge_solo_con_rescate() {
+    fn espacio_libre_no_encoge_particiones() {
         let v = parsear(JSON).unwrap();
         let mut c = base();
         aplicar(&mut c, &v[1], "espacio_libre").unwrap();
-        c.encoger_gib = 100;
-        assert_eq!(c.validar(), Err("Encoger una partición exige rescate verificado"));
-        c.rescatar_origen = "/dev/vda4".into();
-        c.rescatar_destino = "/run/media/usb".into();
         let s = crate::plan(&c).unwrap().join("\n");
-        let verificar = s.find("forja-migrar verificar").unwrap();
-        assert!(verificar < s.find("ntfsresize -f -s 100G /dev/vda4").unwrap());
-        assert!(s.contains("sgdisk -n0:0:+1G -t0:ef00 -n0:0:0 -t0:8300 /dev/vda"));
-        assert!(!s.contains("--zap-all"));
+        for prohibido in ["--zap-all", "ntfsresize", "resize2fs", "sfdisk"] {
+            assert!(!s.contains(prohibido));
+        }
+        assert!(
+            s.find("9 GiB contiguos").unwrap() < s.find("sgdisk \"${forja_layout[@]}\"").unwrap()
+        );
+        assert!(s.contains("efibootmgr --create --disk /dev/vda --part \"$a\" --label Forja"));
+        c.encoger_gib = 100;
+        assert!(c.validar().unwrap_err().contains("no encoge"));
     }
 
     #[test]
@@ -244,9 +352,20 @@ mod pruebas {
         aplicar(&mut c, &v[0], "al_lado").unwrap();
         let s = crate::plan(&c).unwrap().join("\n");
         assert!(!s.contains("--zap-all"));
-        assert!(s.contains("forja-migrar rescatar --origen /dev/vda2 --destino /var/lib/forja-migrar-inicial/copia"));
+        assert!(s.contains("forja_uuid=$(blkid -s UUID -o value /dev/vda2)"));
+        assert!(s.contains("ExecStart=/usr/local/bin/forja-migrar-inicial @ORIGEN@"));
         assert!(s.contains("systemctl enable forja-migrar-inicial.service"));
         assert!(s.contains("/mnt/usr/local/bin/forja-migrar"));
+        let guion = s
+            .split_once("<<'FORJA_GUIÓN'\n")
+            .unwrap()
+            .1
+            .split_once("\nFORJA_GUIÓN")
+            .unwrap()
+            .0;
+        assert!(guion.find("verificar").unwrap() < guion.find(" importar ").unwrap());
+        comprobar_bash(guion);
+        comprobar_bash(&s);
         c.sistema_previo.clear();
         assert!(c.validar().is_err());
     }
@@ -256,5 +375,19 @@ mod pruebas {
         let s = crate::plan(&base()).unwrap().join("\n");
         assert!(s.contains("sgdisk --zap-all /dev/vda"));
         assert!(!s.contains("forja-migrar-inicial"));
+    }
+
+    fn comprobar_bash(s: &str) {
+        use std::{
+            io::Write,
+            process::{Command, Stdio},
+        };
+        let mut bash = Command::new("bash")
+            .arg("-n")
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        bash.stdin.take().unwrap().write_all(s.as_bytes()).unwrap();
+        assert!(bash.wait().unwrap().success());
     }
 }
