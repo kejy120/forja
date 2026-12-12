@@ -1,6 +1,6 @@
 use super::{Config, Resultado};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
-use forja_install::perfiles;
+use forja_install::{mismo_pc, perfiles};
 use ratatui::{
     widgets::{Block, Paragraph, Wrap},
     DefaultTerminal,
@@ -33,6 +33,10 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
         })
         .collect();
     campos[0].1.clear();
+    let sistemas = mismo_pc::detectar();
+    if let Some((s, estrategia)) = elegir_mismo_pc(t, &sistemas)? {
+        rellenar(&mut campos, s, estrategia)?;
+    }
     let catalogo = perfiles::leer(&perfiles::raiz())?;
     let nombres: Vec<_> = catalogo.keys().collect();
     let mut cursor: usize = 0;
@@ -56,6 +60,11 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "migrar_desde" => "Archivo de migración de confianza. Deja vacío para omitir.",
             "rescatar_origen" => "Partición del sistema actual, p. ej. /dev/sda2 (forja-migrar detectar). Vacío omite.",
             "rescatar_destino" => "Carpeta existente en un USB externo. Se verifica antes de borrar.",
+            "estrategia" => "borrar / reutilizar_home / espacio_libre / al_lado",
+            "sistema_previo" => "Sistema elegido en la lista de forja-migrar detectar.",
+            "home_existente" => "Partición /home que se conserva sin formatear.",
+            "encoger" => "Partición a encoger (exige rescate). Vacío omite.",
+            "encoger_gib" => "Tamaño final en GiB de la partición encogida.",
             "tweaks" => "Lista TOML de IDs de forja-tweaks, p. ej. [\"zram\", \"fstrim\"].",
             "paquetes_extra" | "paquetes_excluir" | "compilar" => {
                 "Lista TOML, p. ej. [\"nano\", \"git\"]"
@@ -142,6 +151,79 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
         }
     }
 }
+/// Lista los sistemas de `forja-migrar detectar --json` y deja elegir estrategia.
+fn elegir_mismo_pc<'a>(
+    t: &mut DefaultTerminal,
+    sistemas: &'a [mismo_pc::Detectado],
+) -> Resultado<Option<(&'a mismo_pc::Detectado, &'static str)>> {
+    if sistemas.is_empty() {
+        return Ok(None);
+    }
+    let mut cursor = 0;
+    loop {
+        let filas: Vec<String> = sistemas
+            .iter()
+            .enumerate()
+            .map(|(n, s)| format!(" {} {}", if n == cursor { ">" } else { " " }, s.etiqueta()))
+            .collect();
+        let opciones: Vec<String> = mismo_pc::ESTRATEGIAS
+            .iter()
+            .enumerate()
+            .map(|(n, (_, d))| format!(" {}: {d}", n + 1))
+            .collect();
+        let texto = format!(
+            "\n Sistemas encontrados en este PC:\n{}\n\n ↑/↓: elegir sistema · número: estrategia · n: instalación limpia · Esc: salir\n{}",
+            filas.join("\n"),
+            opciones.join("\n")
+        );
+        t.draw(|f| {
+            f.render_widget(
+                Paragraph::new(texto.clone())
+                    .wrap(Wrap { trim: false })
+                    .block(Block::bordered().title(" Forja · Mismo PC ")),
+                f.area(),
+            )
+        })?;
+        let Event::Key(k) = event::read()? else { continue };
+        if k.kind == KeyEventKind::Release {
+            continue;
+        }
+        match k.code {
+            KeyCode::Up => cursor = cursor.saturating_sub(1),
+            KeyCode::Down => cursor = (cursor + 1).min(sistemas.len() - 1),
+            KeyCode::Char('n') => return Ok(None),
+            KeyCode::Esc => return Err("Cancelado".into()),
+            KeyCode::Char(c) => {
+                if let Some((e, _)) = c
+                    .to_digit(10)
+                    .and_then(|d| mismo_pc::ESTRATEGIAS.get((d as usize).wrapping_sub(1)))
+                {
+                    return Ok(Some((&sistemas[cursor], e)));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+fn rellenar(
+    campos: &mut [(&str, String)],
+    s: &mismo_pc::Detectado,
+    estrategia: &str,
+) -> Resultado<()> {
+    let mut c: Config = toml::from_str(include_str!("../forja.ejemplo.toml"))?;
+    mismo_pc::aplicar(&mut c, s, estrategia)?;
+    for (k, v) in campos.iter_mut() {
+        match *k {
+            "estrategia" => *v = c.estrategia.clone(),
+            "sistema_previo" => *v = c.sistema_previo.clone(),
+            "home_existente" => *v = c.home_existente.clone(),
+            "encoger" => *v = c.encoger.clone(),
+            "rescatar_origen" => *v = c.rescatar_origen.clone(),
+            _ => {}
+        }
+    }
+    Ok(())
+}
 fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     let mut tabla = toml::Table::new();
     for (k, v) in campos {
@@ -149,6 +231,7 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
             "luks" | "red_multiple" | "android" | "android_google_play" => {
                 toml::Value::Boolean(v.parse()?)
             }
+            "encoger_gib" => toml::Value::Integer(v.parse()?),
             "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
             | "tweaks" => toml::Value::try_from(
                 toml::from_str::<toml::Table>(&format!("lista = {v}"))?
@@ -178,4 +261,18 @@ fn formulario_de_ejemplo() {
     assert!(c.apps_extra.is_empty());
     assert!(!c.red_multiple);
     assert!(!c.luks);
+}
+#[test]
+fn mismo_pc_rellena_campos() {
+    let mut campos: Vec<_> = include_str!("../forja.ejemplo.toml")
+        .lines()
+        .map(|s| {
+            let (k, v) = s.split_once(" = ").unwrap();
+            (k, v.trim_matches('"').to_string())
+        })
+        .collect();
+    let s = &mismo_pc::parsear(r#"[{"dispositivo":"/dev/vda2","home_separado":"/dev/vda3"}]"#).unwrap()[0];
+    rellenar(&mut campos, s, "reutilizar_home").unwrap();
+    let c = respuestas(&campos).unwrap();
+    assert_eq!((c.estrategia.as_str(), c.home_existente.as_str()), ("reutilizar_home", "/dev/vda3"));
 }

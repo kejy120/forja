@@ -27,5 +27,5 @@ estrategia = "borrar"
 sistema_previo = ""
 home_existente = ""
 encoger = ""
-encoger_gib = "0"
+encoger_gib = 0
 cflags = "-O2 -pipe"
