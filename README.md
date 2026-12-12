@@ -27,3 +27,17 @@ En cada arranque, espera a que la TTY esté en reposo. Ejecuta `free -m`
 (objetivo: menos de 100 en la columna de memoria usada) y `systemd-analyze`.
 Apaga con `poweroff` antes de probar el otro modo. Omite `--headless` para
 usar una ventana en vez de la consola serie.
+
+## Verificación local y CI
+
+Ejecuta `./pruebas/verificar.sh` con Rust y Cargo instalados. Corre `cargo test`
+en `herramientas/`, `instalador/` (con `gui`) y `oficina/`, usando sus lockfiles.
+Ejecuta los tres grupos aunque falle uno y devuelve un código distinto de cero
+si alguno falla. En Ubuntu, instala `libfontconfig1-dev` y `libxkbcommon-dev`
+para compilar las dependencias de la GUI.
+
+GitHub Actions ejecuta `cargo fmt --check`, Clippy con `-D warnings` y el mismo
+script de pruebas al hacer push o abrir o actualizar un pull request. Otro
+job construye la ISO con archiso en un contenedor privilegiado `archlinux:latest`.
+Si `pruebas/medir.sh` confirma que no supera 1 GiB, la ISO queda disponible
+como artefacto `forja-iso` en la ejecución del workflow.
