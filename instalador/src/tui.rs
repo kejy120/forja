@@ -48,6 +48,8 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "esquema" => "ext4 / btrfs / xfs",
             "luks" => "true / false",
             "red_multiple" => "true / false. Activa varias conexiones al primer arranque.",
+            "android" => "true / false. Apps Android (APK) como apps nativas con Waydroid.",
+            "android_google_play" => "true / false. Añade Google Play a Android.",
             "kernel" => "linux / lts / zen",
             "bootloader" => "systemd-boot (UEFI) / grub / limine",
             "apps_extra" => "Lista TOML de apps para forja-app, p. ej. [\"htop\", \"libreoffice\"]",
@@ -142,7 +144,9 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     let mut tabla = toml::Table::new();
     for (k, v) in campos {
         let valor = match *k {
-            "luks" | "red_multiple" => toml::Value::Boolean(v.parse()?),
+            "luks" | "red_multiple" | "android" | "android_google_play" => {
+                toml::Value::Boolean(v.parse()?)
+            }
             "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
             | "tweaks" => toml::Value::try_from(
                 toml::from_str::<toml::Table>(&format!("lista = {v}"))?

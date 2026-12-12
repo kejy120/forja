@@ -50,6 +50,11 @@ red operativa, no durante la sesión live. Si falla, revisa el registro de
 `forja-app` como el usuario de destino, con Distrobox como alternativa. Puede
 pedir la contraseña de dicho usuario para instalar paquetes nativos.
 
+`android = true` (o elegir el perfil `movil-android`) instala Waydroid y
+ejecuta `forja-android preparar` al primer arranque, mediante
+`forja-android-inicial.service`, para usar APK como apps nativas.
+`android_google_play = true` añade `--google-play`.
+
 Puedes continuar dejando los valores recomendados, volver a editar o, en la
 GUI, omitir los pasos restantes y revisar el plan. El disco de destino y la
 confirmación de borrado siempre son obligatorios. En una instalación sin

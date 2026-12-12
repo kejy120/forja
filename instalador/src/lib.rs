@@ -27,6 +27,10 @@ pub struct Config {
     #[serde(default)]
     pub red_multiple: bool,
     #[serde(default)]
+    pub android: bool,
+    #[serde(default)]
+    pub android_google_play: bool,
+    #[serde(default)]
     pub apps_extra: Vec<String>,
     #[serde(default)]
     pub paquetes_extra: Vec<String>,
@@ -71,6 +75,12 @@ impl Config {
             .chain(self.necesita_apps().then_some("forja-app"))
             .chain((!self.migrar_desde.is_empty()).then_some("forja-migrar"))
             .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
+            .chain(self.prepara_android().then_some("forja-android"))
+    }
+
+    /// El perfil movil-android incluye la preparación de apps Android.
+    pub fn prepara_android(&self) -> bool {
+        self.android || self.perfiles.iter().any(|p| p == "movil-android")
     }
 
     fn necesita_apps(&self) -> bool {
@@ -278,6 +288,9 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if c.red_multiple {
         pkgs.extend(["iproute2", "iputils"]);
     }
+    if c.prepara_android() {
+        pkgs.push("waydroid");
+    }
     let excluidos: std::collections::HashSet<_> =
         c.paquetes_excluir.iter().map(String::as_str).collect();
     pkgs.extend(
@@ -382,6 +395,28 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
             .into(),
         );
         p.push("arch-chroot /mnt systemctl enable forja-red-inicial.service".into());
+    }
+    if c.prepara_android() {
+        // Waydroid necesita el kernel del sistema instalado y red, así que se prepara al primer arranque.
+        let play = if c.android_google_play {
+            " --google-play"
+        } else {
+            ""
+        };
+        p.push(format!(
+            concat!(
+                "cat > /mnt/etc/systemd/system/forja-android-inicial.service <<'FORJA_ANDROID'\n",
+                "[Unit]\nDescription=Preparar apps Android de Forja\n",
+                "Wants=network-online.target\nAfter=network-online.target\n",
+                "ConditionPathExists=!/var/lib/forja-android-inicial/listo\n",
+                "[Service]\nType=oneshot\nStateDirectory=forja-android-inicial\n",
+                "ExecStart=/usr/bin/env forja-android preparar{}\n",
+                "ExecStartPost=/usr/bin/touch /var/lib/forja-android-inicial/listo\n",
+                "[Install]\nWantedBy=multi-user.target\nFORJA_ANDROID",
+            ),
+            play
+        ));
+        p.push("arch-chroot /mnt systemctl enable forja-android-inicial.service".into());
     }
     if c.necesita_apps() {
         p.push("install -d -m755 /mnt/etc/sudoers.d".into());
@@ -495,6 +530,21 @@ mod tests {
         }
         c.tweaks = vec!["--raiz".into()];
         assert_eq!(plan(&c).unwrap_err(), "identificador de ajuste inválido");
+    }
+    #[test]
+    fn android_se_prepara_al_primer_arranque() {
+        let mut c = ejemplo();
+        assert!(!plan(&c).unwrap().join("\n").contains("forja-android"));
+        c.android = true;
+        let script = plan(&c).unwrap().join("\n");
+        assert!(script.contains("command -v forja-android"));
+        assert!(script.contains("ExecStart=/usr/bin/env forja-android preparar\n"));
+        assert!(script.contains("waydroid"));
+        c.android = false;
+        c.android_google_play = true;
+        c.perfiles = vec!["movil-android".into()];
+        let script = plan(&c).unwrap().join("\n");
+        assert!(script.contains("forja-android preparar --google-play\n"));
     }
     #[test]
     fn opciones_inician_red_en_destino_y_pasan_apps_por_separado() {

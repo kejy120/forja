@@ -22,3 +22,8 @@ descripcion = "Automatización de compilación"
 nombre = "android-studio"
 origen = "aur"
 descripcion = "Entorno de desarrollo Android"
+
+[[paquetes]]
+nombre = "waydroid"
+origen = "repo"
+descripcion = "Contenedor Android para ejecutar APK como apps nativas"

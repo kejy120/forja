@@ -54,6 +54,8 @@ enum Mensaje {
     Editar(usize),
     Elegir(String),
     RedMultiple(bool),
+    Android(bool),
+    GooglePlay(bool),
     Apps(String),
     PaquetesExtra(String),
     PaquetesExcluir(String),
@@ -111,6 +113,8 @@ impl App {
                 Resumen => g.confirmacion = v,
             },
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
+            Mensaje::Android(activar) => g.config.android = activar,
+            Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
             Mensaje::Apps(valor) => {
                 g.config.apps_extra = lista(&valor);
                 self.apps = valor;
@@ -173,6 +177,8 @@ impl App {
  .push(text_input("Excluir paquetes de los perfiles y extras", &self.paquetes_excluir).on_input(Mensaje::PaquetesExcluir).padding(12));
  for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count()),c.perfiles.contains(k)).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));} cuerpo = cuerpo
  .push(checkbox("Activar varias conexiones a la vez", c.red_multiple).on_toggle(Mensaje::RedMultiple))
+ .push(checkbox("Apps Android (APK) como apps nativas", c.prepara_android()).on_toggle(Mensaje::Android))
+ .push(checkbox("Incluir Google Play", c.android_google_play).on_toggle(Mensaje::GooglePlay))
  .push(text("Aplicaciones extra (separadas por comas; Distrobox como alternativa)"))
  .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
  Importar=>cuerpo=cuerpo.push(text("Selecciona un archivo exportado de confianza, en un medio distinto al disco que se borrará. Deja vacío para omitir."))
