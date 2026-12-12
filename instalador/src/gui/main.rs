@@ -1,1 +1,180 @@
-fn main() {}
+mod catalogo;
+mod pasos;
+use catalogo::Catalogo;
+use iced::{
+    widget::{
+        button, checkbox, column, container, progress_bar, row, scrollable, text, text_input,
+        Column,
+    },
+    Color, Element, Fill, Font, Task, Theme,
+};
+use pasos::{Guia, Paso::*, PASOS};
+use std::path::PathBuf;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let base = std::env::var_os("FORJA_RAIZ")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
+    let mut guia = Guia::nueva(Catalogo::leer(&base)?, catalogo::discos()?);
+    if !std::path::Path::new("/sys/firmware/efi").exists() {
+        guia.config.firmware = "bios".into();
+        guia.config.bootloader = "grub".into()
+    }
+    iced::application("Forja · Instalación guiada", App::actualizar, App::vista)
+        .theme(|_| Theme::Dark)
+        .window_size((880., 680.))
+        .run_with(move || {
+            (
+                App {
+                    guia,
+                    aviso: String::new(),
+                    bloqueado: false,
+                },
+                Task::none(),
+            )
+        })?;
+    Ok(())
+}
+struct App {
+    guia: Guia,
+    aviso: String,
+    bloqueado: bool,
+}
+#[derive(Clone, Debug)]
+enum Mensaje {
+    Atras,
+    Siguiente,
+    Elegir(String),
+    Ejecutar,
+    Fin(Result<(), String>),
+}
+impl App {
+    fn actualizar(&mut self, m: Mensaje) -> Task<Mensaje> {
+        if let Mensaje::Fin(resultado) = m {
+            self.aviso = resultado
+                .err()
+                .unwrap_or_else(|| "Instalación terminada. Puedes cerrar la ventana.".into());
+            return Task::none();
+        }
+        if self.bloqueado {
+            return Task::none();
+        }
+        let g = &mut self.guia;
+        self.aviso.clear();
+        match m {
+            Mensaje::Atras => g.volver(),
+            Mensaje::Siguiente => {
+                if let Err(e) = g.avanzar() {
+                    self.aviso = e.into()
+                }
+            }
+            Mensaje::Elegir(v) => match g.paso() {
+                Idioma => g.config.locale = v,
+                Disco => g.config.disco = v,
+                Usuario => g.config.usuario = v,
+                Motor => g.config.motor = v,
+                Tema => g.config.tema = v,
+                Terminal => g.config.terminal = v,
+                Navegador => g.navegador = v,
+                Perfiles => {
+                    let lista = &mut g.config.perfiles;
+                    if lista.contains(&v) {
+                        lista.retain(|s| s != &v)
+                    } else {
+                        lista.push(v)
+                    }
+                }
+                Resumen => g.confirmacion = v,
+            },
+            Mensaje::Ejecutar if g.confirmado() => match g.respuestas() {
+                Ok(config) => {
+                    let ruta = std::mem::take(&mut g.confirmacion);
+                    self.bloqueado = true;
+                    self.aviso="Instalando. Continúa en la terminal para las contraseñas. No cierres la ventana.".into();
+                    return Task::perform(
+                        async move {
+                            forja_install::ejecucion::ejecutar_confirmado(&config, &ruta)
+                                .map_err(|e| e.to_string())
+                        },
+                        Mensaje::Fin,
+                    );
+                }
+                Err(e) => self.aviso = e.into(),
+            },
+            _ => {}
+        }
+        Task::none()
+    }
+    fn vista(&self) -> Element<'_, Mensaje> {
+        let g = &self.guia;
+        let c = &g.config;
+        let titulos = [
+            "Idioma del sistema",
+            "Disco de destino",
+            "Cuenta de usuario",
+            "Motor gráfico",
+            "Tema de escritorio",
+            "Terminal",
+            "Navegador",
+            "Perfiles opcionales",
+            "Revisa la instalación",
+        ];
+        let mut cuerpo = Column::new().spacing(12).width(Fill);
+        match g.paso(){
+ Idioma|Terminal|Navegador=>{let (actual,opciones)=match g.paso(){Idioma=>(&c.locale,vec!["es_ES.UTF-8","en_US.UTF-8"]),Terminal=>(&c.terminal,vec!["foot","kitty","alacritty","konsole"]),_=>(&g.navegador,vec!["firefox","chromium"])};for (i,v) in opciones.into_iter().enumerate(){cuerpo=cuerpo.push(opcion(v,actual,v,i==0));}},
+ Disco=>{cuerpo=cuerpo.push(text("Se borrará todo el disco elegido. Verifica modelo y tamaño. Solo se muestran discos sin montar y con escritura."));if g.discos.is_empty(){cuerpo=cuerpo.push(text("No hay destinos disponibles."))}for(i,d)in g.discos.iter().enumerate(){cuerpo=cuerpo.push(opcion(&d.path,&c.disco,&format!("{}   {}   {}",d.path,d.model.as_deref().unwrap_or(""),d.size),i==0));}},
+ Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Usa letras minúsculas, dígitos, guion y guion bajo.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
+ Motor=>for (k,m) in &g.catalogo.motores{cuerpo=cuerpo.push(opcion(k,&c.motor,&format!("{k} · {}",m.sesion),k=="sway"));},
+ Tema=>for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=Color::parse(hex){muestras=muestras.push(container(iced::widget::Space::new(21,25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);},
+ Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: sin perfiles. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."));for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count()),c.perfiles.contains(k)).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));}},
+ Resumen=>{
+ cuerpo=cuerpo.push(text(format!("{} · {} · {} · {} · {}\n{} · {} · {} · {} · {}\nPerfiles: {}",c.disco,c.esquema,c.firmware,c.bootloader,c.locale,c.usuario,c.motor,c.tema,c.terminal,g.navegador,if c.perfiles.is_empty(){"ninguno".into()}else{c.perfiles.join(", ")})))
+ .push(text("Simulación · comandos previstos").size(21))
+ .push(text(g.simular().unwrap_or_else(String::from)).font(Font::MONOSPACE).size(14))
+ .push(text(format!("Acción irreversible. Para borrar {} escribe su ruta completa. Se requiere una terminal para las contraseñas.",c.disco)))
+ .push(text_input("Ruta del disco",&g.confirmacion).on_input(Mensaje::Elegir).padding(12))
+ .push(button("Borrar disco e instalar").style(button::danger).on_press_maybe((g.confirmado()&&!self.bloqueado).then_some(Mensaje::Ejecutar)));
+ }}
+        let mut pie = row![button("Atrás")
+            .on_press_maybe((g.indice > 0 && !self.bloqueado).then_some(Mensaje::Atras))]
+        .spacing(15);
+        if g.paso() != Resumen {
+            pie = pie.push(button("Continuar").on_press(Mensaje::Siguiente))
+        }
+        container(
+            column![
+                text(format!("FORJA    /    {} de {}", g.indice + 1, PASOS.len())).size(15),
+                progress_bar(0.0..=PASOS.len() as f32, (g.indice + 1) as f32).height(4),
+                text(titulos[g.indice]).size(32),
+                scrollable(cuerpo).height(Fill),
+                text(&self.aviso),
+                pie
+            ]
+            .spacing(16),
+        )
+        .padding(32)
+        .into()
+    }
+}
+fn opcion(
+    valor: &str,
+    actual: &str,
+    etiqueta: &str,
+    recomendada: bool,
+) -> Element<'static, Mensaje> {
+    let nombre = if recomendada {
+        format!("{etiqueta}    ·    Recomendado")
+    } else {
+        etiqueta.into()
+    };
+    button(text(nombre))
+        .width(Fill)
+        .padding(12)
+        .style(if valor == actual {
+            button::primary
+        } else {
+            button::secondary
+        })
+        .on_press(Mensaje::Elegir(valor.into()))
+        .into()
+}
