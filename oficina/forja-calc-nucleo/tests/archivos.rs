@@ -20,6 +20,11 @@ fn ida_vuelta() {
             l.hojas.push(("Año 2".into(), Hoja::default()));
         }
         l.guardar(&p).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(p.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
         let b = Libro::abrir(&p).unwrap();
         if ext == "xlsx" {
             assert!(b.hoja("Año 2").is_some());

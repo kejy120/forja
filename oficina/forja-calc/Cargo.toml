@@ -6,8 +6,8 @@ license="GPL-3.0-or-later"
 
 [dependencies]
 forja-calc-nucleo={path="../forja-calc-nucleo"}
-ratatui="0.29"
-crossterm="0.28"
+ratatui={version="0.30.2",default-features=false,features=["crossterm_0_29"]}
+crossterm="0.29"
 
 [dev-dependencies]
 tempfile="3"

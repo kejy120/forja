@@ -91,3 +91,20 @@ fn bloques_en_orden() {
     assert_eq!(d.texto(), "Título\n\n\n• un ítem\nA\tB");
 }
 mod formatos;
+
+#[cfg(unix)]
+#[test]
+fn guardado_privado_no_sigue_enlaces() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let d = tempfile::tempdir().unwrap();
+    let original = d.path().join("original");
+    std::fs::write(&original, "intacto").unwrap();
+    for ext in ["txt", "docx", "odt"] {
+        let salida = d.path().join(format!("salida.{ext}"));
+        symlink(&original, &salida).unwrap();
+        Documento::desde_texto("nuevo").guardar(&salida).unwrap();
+        assert!(!salida.is_symlink());
+        assert_eq!(salida.metadata().unwrap().permissions().mode() & 0o077, 0);
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), "intacto");
+    }
+}

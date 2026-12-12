@@ -313,7 +313,7 @@ mod pruebas {
         let mut mime = String::new();
         {
             let mut f = z.by_index(0).unwrap();
-            assert_eq!(f.name(), "mimetype");
+            assert_eq!(f.name().unwrap(), "mimetype");
             assert_eq!(f.compression(), CompressionMethod::Stored);
             f.read_to_string(&mut mime).unwrap();
         }
