@@ -1,0 +1,100 @@
+[[paquetes]]
+nombre = "onlyoffice-bin"
+origen = "aur"
+descripcion = "Suite ofimática ONLYOFFICE"
+
+[[paquetes]]
+nombre = "libreoffice-fresh"
+origen = "repo"
+descripcion = "Suite ofimática LibreOffice"
+
+[[paquetes]]
+nombre = "thunderbird"
+origen = "repo"
+descripcion = "Correo y calendario"
+
+[[paquetes]]
+nombre = "remmina"
+origen = "repo"
+descripcion = "Escritorio remoto"
+
+[[paquetes]]
+nombre = "freerdp"
+origen = "repo"
+descripcion = "Cliente RDP"
+
+[[paquetes]]
+nombre = "openvpn"
+origen = "repo"
+descripcion = "Cliente VPN"
+
+[[paquetes]]
+nombre = "wireguard-tools"
+origen = "repo"
+descripcion = "Gestión de túneles WireGuard"
+
+[[paquetes]]
+nombre = "networkmanager-openconnect"
+origen = "repo"
+descripcion = "VPN con OpenConnect"
+
+[[paquetes]]
+nombre = "realmd"
+origen = "aur"
+descripcion = "Integración con dominios"
+
+[[paquetes]]
+nombre = "sssd"
+origen = "repo"
+descripcion = "Servicios de identidad"
+
+[[paquetes]]
+nombre = "adcli"
+origen = "repo"
+descripcion = "Unión a Active Directory"
+
+[[paquetes]]
+nombre = "cups"
+origen = "repo"
+descripcion = "Servicio de impresión"
+
+[[paquetes]]
+nombre = "system-config-printer"
+origen = "repo"
+descripcion = "Configuración de impresoras"
+
+[[paquetes]]
+nombre = "sane"
+origen = "repo"
+descripcion = "Soporte para escáneres"
+
+[[paquetes]]
+nombre = "hplip"
+origen = "repo"
+descripcion = "Dispositivos HP"
+
+[[paquetes]]
+nombre = "gutenprint"
+origen = "repo"
+descripcion = "Controladores de impresión"
+
+[[paquetes]]
+nombre = "flatpak"
+origen = "repo"
+descripcion = "Gestión de aplicaciones aisladas"
+
+[[paquetes]]
+nombre = "com.github.IsmaelMartinez.teams_for_linux"
+origen = "flatpak"
+descripcion = "Cliente no oficial para Teams"
+
+[[paquetes]]
+nombre = "com.slack.Slack"
+origen = "flatpak"
+descripcion = "Mensajería de equipos"
+
+[[paquetes]]
+nombre = "us.zoom.Zoom"
+origen = "flatpak"
+descripcion = "Videoconferencias"
+

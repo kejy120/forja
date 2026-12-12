@@ -1,0 +1,30 @@
+[[paquetes]]
+nombre = "steam"
+origen = "repo"
+descripcion = "Plataforma de juegos con Proton"
+
+[[paquetes]]
+nombre = "lutris"
+origen = "repo"
+descripcion = "Biblioteca de juegos"
+
+[[paquetes]]
+nombre = "mangohud"
+origen = "repo"
+descripcion = "Métricas de rendimiento"
+
+[[paquetes]]
+nombre = "gamemode"
+origen = "repo"
+descripcion = "Optimización de sesiones de juego"
+
+[[paquetes]]
+nombre = "wine"
+origen = "repo"
+descripcion = "Compatibilidad con software Windows"
+
+[[paquetes]]
+nombre = "flatpak"
+origen = "repo"
+descripcion = "Aplicaciones de juegos aisladas"
+

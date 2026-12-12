@@ -1,0 +1,35 @@
+[[paquetes]]
+nombre = "base-devel"
+origen = "repo"
+descripcion = "Herramientas de compilación"
+
+[[paquetes]]
+nombre = "git"
+origen = "repo"
+descripcion = "Control de versiones"
+
+[[paquetes]]
+nombre = "rustup"
+origen = "repo"
+descripcion = "Gestión de versiones de Rust"
+
+[[paquetes]]
+nombre = "docker"
+origen = "repo"
+descripcion = "Contenedores Docker"
+
+[[paquetes]]
+nombre = "podman"
+origen = "repo"
+descripcion = "Contenedores sin demonio"
+
+[[paquetes]]
+nombre = "neovim"
+origen = "repo"
+descripcion = "Editor de terminal"
+
+[[paquetes]]
+nombre = "code"
+origen = "repo"
+descripcion = "Editor Code OSS"
+

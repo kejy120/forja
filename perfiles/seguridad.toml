@@ -1,0 +1,29 @@
+repositorio_opcional = "BlackArch"
+# Referencias de catálogo únicamente, excluidas de la simulación.
+excluidos = ["nmap", "metasploit", "john", "hashcat", "aircrack-ng", "sqlmap", "burpsuite (AUR)"]
+
+[[paquetes]]
+nombre = "wireshark-qt"
+origen = "repo"
+descripcion = "Análisis defensivo de capturas de red"
+
+[[paquetes]]
+nombre = "ghidra"
+origen = "repo"
+descripcion = "Inspección estática de software propio"
+
+[[paquetes]]
+nombre = "radare2"
+origen = "repo"
+descripcion = "Análisis de binarios locales"
+
+[[paquetes]]
+nombre = "clamav"
+origen = "repo"
+descripcion = "Detección de malware"
+
+[[paquetes]]
+nombre = "ufw"
+origen = "repo"
+descripcion = "Cortafuegos local"
+
