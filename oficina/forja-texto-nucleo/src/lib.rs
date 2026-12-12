@@ -90,3 +90,4 @@ fn bloques_en_orden() {
     ]]));
     assert_eq!(d.texto(), "Título\n\n\n• un ítem\nA\tB");
 }
+mod formatos;
