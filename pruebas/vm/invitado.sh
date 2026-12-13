@@ -271,13 +271,37 @@ tweaks() {
     [[ $(stat -c %a "$ruta") == 640 ]]
 }
 apps() {
-    requiere forja-app forja-android
-    export HOME="$trabajo"
-    local antes
+    requiere forja-app forja-android nm-online pacman
+    nm-online -q -t 45 || bloqueado 'NetworkManager no conectó la NIC de la VM'
+    pacman -Sy --noconfirm || bloqueado 'No se pudo sincronizar el índice de Arch'
+    export HOME="$trabajo" XDG_STATE_HOME="$trabajo/estado"
+    local antes plan
     antes=$(forja-app listar)
-    forja-app instalar nano --simular
+    if pacman -Q tree >/dev/null 2>&1; then
+        echo 'tree ya está instalado en la ISO' >&2
+        return 1
+    fi
+    plan=$(forja-app instalar tree --simular)
+    printf '%s\n' "$plan"
+    grep -Fq 'Plan: tree [pacman]' <<< "$plan"
+    if pacman -Q tree >/dev/null 2>&1; then
+        echo 'La simulación instaló tree' >&2
+        return 1
+    fi
     [[ $(forja-app listar) == "$antes" ]]
-    forja-android --simular preparar
+    # El live no distribuye waydroid-extras. El doble solo satisface command -v.
+    mkdir "$trabajo/bin"
+    cat > "$trabajo/bin/waydroid-extras" <<'DOBLE'
+#!/bin/sh
+: > "$FORJA_E2E_EXTRAS_EJECUTADO"
+exit 99
+DOBLE
+    chmod 755 "$trabajo/bin/waydroid-extras"
+    plan=$(PATH="$trabajo/bin:$PATH" FORJA_E2E_EXTRAS_EJECUTADO="$trabajo/extras-ejecutado" \
+        forja-android --simular preparar)
+    printf '%s\n' "$plan"
+    grep -Fq '[simular] waydroid init -s VANILLA' <<< "$plan"
+    test ! -e "$trabajo/extras-ejecutado"
     test ! -e /var/lib/waydroid/waydroid.cfg
 }
 motores() {
