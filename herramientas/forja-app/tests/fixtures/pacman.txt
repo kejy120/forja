@@ -1,0 +1,5 @@
+Repository      : extra
+Name            : firefox
+Licenses        : MPL-2.0  MIT
+                  BSD-3-Clause
+Groups          : None

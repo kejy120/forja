@@ -1,0 +1,1232 @@
+[[app]]
+id = "firefox"
+nombre = "Firefox"
+descripcion = "Navegación con extensiones y sincronización"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["MPL-2.0"]
+
+[[app]]
+id = "chromium"
+nombre = "Chromium"
+descripcion = "Navegador del proyecto Chromium"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["BSD-3-Clause"]
+
+[[app]]
+id = "qutebrowser"
+nombre = "qutebrowser"
+descripcion = "Navega con atajos al estilo Vim"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-3.0-only"]
+
+[[app]]
+id = "epiphany"
+nombre = "Web de GNOME"
+descripcion = "Navegación sencilla integrada con GNOME"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "falkon"
+nombre = "Falkon"
+descripcion = "Navegador de KDE con pestañas"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "lynx"
+nombre = "Lynx"
+descripcion = "Consulta páginas en modo texto"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "netsurf"
+nombre = "NetSurf"
+descripcion = "Navega con pocos recursos"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-2.0-only", "MIT"]
+
+[[app]]
+id = "luakit"
+nombre = "Luakit"
+descripcion = "Configura tu navegador con Lua"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "konqueror"
+nombre = "Konqueror"
+descripcion = "Explora páginas y archivos con KDE"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["LGPL-2.0-or-later"]
+
+[[app]]
+id = "elinks"
+nombre = "ELinks"
+descripcion = "Navegación por pestañas en consola"
+categoria = "Navegadores"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "libreoffice-fresh"
+nombre = "LibreOffice"
+descripcion = "Edita documentos, hojas de cálculo y presentaciones"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["MPL-2.0", "LGPL-3.0-or-later"]
+
+[[app]]
+id = "abiword"
+nombre = "AbiWord"
+descripcion = "Procesador de textos ligero"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "gnumeric"
+nombre = "Gnumeric"
+descripcion = "Crea hojas de cálculo"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "calligra"
+nombre = "Calligra"
+descripcion = "Suite ofimática de KDE"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "okular"
+nombre = "Okular"
+descripcion = "Lee y anota documentos PDF"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "papers"
+nombre = "Papers"
+descripcion = "Visor de documentos de GNOME"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "zathura"
+nombre = "Zathura"
+descripcion = "Lee documentos usando el teclado"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["Zlib"]
+
+[[app]]
+id = "xournalpp"
+nombre = "Xournal++"
+descripcion = "Toma apuntes manuscritos sobre PDF"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "thunderbird"
+nombre = "Thunderbird"
+descripcion = "Gestiona correo, contactos y calendarios"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["MPL-2.0", "GPL-2.0-only", "LGPL-2.1-only"]
+
+[[app]]
+id = "calibre"
+nombre = "Calibre"
+descripcion = "Organiza y convierte libros electrónicos"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-3.0-only"]
+
+[[app]]
+id = "foliate"
+nombre = "Foliate"
+descripcion = "Lee libros en formato EPUB"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "gnucash"
+nombre = "GnuCash"
+descripcion = "Lleva la contabilidad personal"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "kmymoney"
+nombre = "KMyMoney"
+descripcion = "Planifica tu presupuesto personal"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "pdfarranger"
+nombre = "PDF Arranger"
+descripcion = "Une y reordena páginas PDF"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "simple-scan"
+nombre = "Escáner de documentos"
+descripcion = "Digitaliza documentos en papel"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "zim"
+nombre = "Zim"
+descripcion = "Organiza notas como una wiki"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "korganizer"
+nombre = "KOrganizer"
+descripcion = "Planifica citas y tareas"
+categoria = "Oficina"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "vlc"
+nombre = "VLC"
+descripcion = "Reproduce vídeos, música y transmisiones"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
+
+[[app]]
+id = "mpv"
+nombre = "mpv"
+descripcion = "Reproductor de vídeo controlable por teclado"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later AND LGPL-2.1-or-later"]
+
+[[app]]
+id = "celluloid"
+nombre = "Celluloid"
+descripcion = "Interfaz gráfica para mpv"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "haruna"
+nombre = "Haruna"
+descripcion = "Reproductor de vídeo de KDE"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "audacity"
+nombre = "Audacity"
+descripcion = "Graba y edita audio multipista"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "ardour"
+nombre = "Ardour"
+descripcion = "Mezcla grabaciones de estudio"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["CC0-1.0", "GPL-2.0-or-later", "GPL-3.0-or-later", "MIT"]
+
+[[app]]
+id = "lmms"
+nombre = "LMMS"
+descripcion = "Compón música electrónica"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "hydrogen"
+nombre = "Hydrogen"
+descripcion = "Programa ritmos de batería"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "kdenlive"
+nombre = "Kdenlive"
+descripcion = "Monta vídeo en varias pistas"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "shotcut"
+nombre = "Shotcut"
+descripcion = "Edita vídeo con filtros"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL3"]
+
+[[app]]
+id = "obs-studio"
+nombre = "OBS Studio"
+descripcion = "Graba la pantalla y transmite en directo"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "handbrake"
+nombre = "HandBrake"
+descripcion = "Convierte y comprime vídeos"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "ffmpeg"
+nombre = "FFmpeg"
+descripcion = "Procesa vídeo y audio desde la consola"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-3.0-only"]
+
+[[app]]
+id = "strawberry"
+nombre = "Strawberry"
+descripcion = "Organiza una colección de música"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "rhythmbox"
+nombre = "Rhythmbox"
+descripcion = "Escucha música y radio por internet"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "elisa"
+nombre = "Elisa"
+descripcion = "Biblioteca musical de KDE"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["LGPL-2.0-or-later"]
+
+[[app]]
+id = "kid3"
+nombre = "Kid3"
+descripcion = "Edita etiquetas de archivos musicales"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "picard"
+nombre = "MusicBrainz Picard"
+descripcion = "Identifica y etiqueta álbumes"
+categoria = "Multimedia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "gimp"
+nombre = "GIMP"
+descripcion = "Retoca fotografías por capas"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "krita"
+nombre = "Krita"
+descripcion = "Pinta ilustraciones digitales"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL3"]
+
+[[app]]
+id = "inkscape"
+nombre = "Inkscape"
+descripcion = "Dibuja gráficos vectoriales SVG"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL", "LGPL"]
+
+[[app]]
+id = "blender"
+nombre = "Blender"
+descripcion = "Modela y anima escenas en 3D"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "GPL-2.0-or-later", "GPL-3.0-or-later", "LGPL-2.1-or-later", "MIT", "MPL-2.0", "Zlib"]
+
+[[app]]
+id = "scribus"
+nombre = "Scribus"
+descripcion = "Maqueta revistas y libros"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "darktable"
+nombre = "darktable"
+descripcion = "Revela fotografías digitales RAW"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "rawtherapee"
+nombre = "RawTherapee"
+descripcion = "Ajusta la exposición y el color de fotos"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "digikam"
+nombre = "digiKam"
+descripcion = "Clasifica tu colección fotográfica"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "freecad"
+nombre = "FreeCAD"
+descripcion = "Diseña piezas paramétricas en 3D"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["LGPL-2.0-only"]
+
+[[app]]
+id = "openscad"
+nombre = "OpenSCAD"
+descripcion = "Genera modelos sólidos mediante código"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "librecad"
+nombre = "LibreCAD"
+descripcion = "Dibuja planos técnicos en 2D"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "mypaint"
+nombre = "MyPaint"
+descripcion = "Pinta sobre un lienzo ilimitado"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "pinta"
+nombre = "Pinta"
+descripcion = "Edita imágenes con herramientas sencillas"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "fontforge"
+nombre = "FontForge"
+descripcion = "Crea y modifica tipografías"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "gwenview"
+nombre = "Gwenview"
+descripcion = "Explora y recorta fotografías"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kolourpaint"
+nombre = "KolourPaint"
+descripcion = "Dibuja y edita mapas de bits"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "synfigstudio"
+nombre = "Synfig Studio"
+descripcion = "Crea animaciones vectoriales"
+categoria = "Diseño"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "supertuxkart"
+nombre = "SuperTuxKart"
+descripcion = "Carreras de karts multijugador"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "supertux"
+nombre = "SuperTux"
+descripcion = "Aventura de plataformas en dos dimensiones"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-3.0-only"]
+
+[[app]]
+id = "wesnoth"
+nombre = "Batalla por Wesnoth"
+descripcion = "Estrategia fantástica por turnos"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "warzone2100"
+nombre = "Warzone 2100"
+descripcion = "Estrategia en tiempo real"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "openttd"
+nombre = "OpenTTD"
+descripcion = "Gestiona una red de transporte"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-only", "BSD-3-Clause", "LGPL-2.1-or-later", "MIT", "Zlib"]
+
+[[app]]
+id = "0ad"
+nombre = "0 A.D."
+descripcion = "Dirige una civilización antigua"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "hedgewars"
+nombre = "Hedgewars"
+descripcion = "Compite en partidas de estrategia por turnos"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "luanti"
+nombre = "Luanti"
+descripcion = "Construye mundos de bloques"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["LGPL-2.1-or-later"]
+
+[[app]]
+id = "gnome-chess"
+nombre = "Ajedrez de GNOME"
+descripcion = "Juega al ajedrez contra el ordenador"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "gnome-sudoku"
+nombre = "Sudoku de GNOME"
+descripcion = "Resuelve cuadrículas numéricas"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "kpat"
+nombre = "KPatience"
+descripcion = "Colección de solitarios de cartas"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kmines"
+nombre = "KMines"
+descripcion = "Despeja el tablero mediante pistas"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kmahjongg"
+nombre = "KMahjongg"
+descripcion = "Empareja fichas para liberar el tablero"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kblocks"
+nombre = "KBlocks"
+descripcion = "Completa filas de bloques"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "ksudoku"
+nombre = "KSudoku"
+descripcion = "Sudokus de varios tamaños"
+categoria = "Juegos"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "git"
+nombre = "Git"
+descripcion = "Control de versiones distribuido"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "emacs"
+nombre = "GNU Emacs"
+descripcion = "Entorno de edición programable"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "kate"
+nombre = "Kate"
+descripcion = "Editor de código avanzado de KDE"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "geany"
+nombre = "Geany"
+descripcion = "Entorno de programación ligero"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "kdevelop"
+nombre = "KDevelop"
+descripcion = "Desarrolla proyectos en C y C++"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "qtcreator"
+nombre = "Qt Creator"
+descripcion = "Diseña y programa aplicaciones Qt"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL-3.0-only"]
+
+[[app]]
+id = "code"
+nombre = "Code OSS"
+descripcion = "Editor extensible para proyectos de software"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "helix"
+nombre = "Helix"
+descripcion = "Edita código con selecciones múltiples"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["MPL-2.0"]
+
+[[app]]
+id = "meld"
+nombre = "Meld"
+descripcion = "Compara y fusiona archivos"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "cmake"
+nombre = "CMake"
+descripcion = "Genera sistemas de compilación"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["BSD-3-Clause", "MIT"]
+
+[[app]]
+id = "meson"
+nombre = "Meson"
+descripcion = "Configura compilaciones multiplataforma"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["Apache-2.0"]
+
+[[app]]
+id = "rust"
+nombre = "Rust"
+descripcion = "Compila proyectos escritos en Rust"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["Apache-2.0 OR MIT"]
+
+[[app]]
+id = "go"
+nombre = "Go"
+descripcion = "Compila aplicaciones en Go"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["BSD-3-Clause"]
+
+[[app]]
+id = "podman"
+nombre = "Podman"
+descripcion = "Gestiona contenedores sin demonio central"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["Apache-2.0"]
+
+[[app]]
+id = "godot"
+nombre = "Godot"
+descripcion = "Desarrolla juegos en 2D y 3D"
+categoria = "Desarrollo"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "htop"
+nombre = "htop"
+descripcion = "Inspecciona procesos y consumo de recursos"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "btop"
+nombre = "btop"
+descripcion = "Visualiza la carga del sistema"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["Apache-2.0"]
+
+[[app]]
+id = "fastfetch"
+nombre = "Fastfetch"
+descripcion = "Resume las características del equipo"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "ncdu"
+nombre = "ncdu"
+descripcion = "Localiza carpetas que ocupan más espacio"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "dolphin"
+nombre = "Dolphin"
+descripcion = "Gestiona archivos con paneles divididos"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["LGPL-2.0-or-later"]
+
+[[app]]
+id = "nautilus"
+nombre = "Archivos de GNOME"
+descripcion = "Organiza carpetas y unidades"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "thunar"
+nombre = "Thunar"
+descripcion = "Explorador de archivos de Xfce"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.1-only"]
+
+[[app]]
+id = "ark"
+nombre = "Ark"
+descripcion = "Crea y extrae archivos comprimidos"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "file-roller"
+nombre = "Gestor de archivadores"
+descripcion = "Explora archivos comprimidos"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "gparted"
+nombre = "GParted"
+descripcion = "Administra particiones de disco"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "GFDL-1.2-or-later"]
+
+[[app]]
+id = "baobab"
+nombre = "Baobab"
+descripcion = "Analiza gráficamente el espacio en disco"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "flameshot"
+nombre = "Flameshot"
+descripcion = "Captura y anota áreas de pantalla"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "spectacle"
+nombre = "Spectacle"
+descripcion = "Realiza capturas de pantalla con KDE"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "kitty"
+nombre = "Kitty"
+descripcion = "Emulador de terminal acelerado por GPU"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["GPL-3.0-only"]
+
+[[app]]
+id = "alacritty"
+nombre = "Alacritty"
+descripcion = "Terminal configurable en Rust"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["Apache-2.0", "MIT"]
+
+[[app]]
+id = "ripgrep"
+nombre = "ripgrep"
+descripcion = "Busca texto en árboles de archivos"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["MIT OR Unlicense"]
+
+[[app]]
+id = "fzf"
+nombre = "fzf"
+descripcion = "Selecciona elementos con búsqueda aproximada"
+categoria = "Utilidades"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "keepassxc"
+nombre = "KeePassXC"
+descripcion = "Guarda contraseñas en una base cifrada"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only"]
+
+[[app]]
+id = "keepass"
+nombre = "KeePass"
+descripcion = "Organiza credenciales en una bóveda local"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "seahorse"
+nombre = "Seahorse"
+descripcion = "Administra claves y contraseñas en GNOME"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "kleopatra"
+nombre = "Kleopatra"
+descripcion = "Gestiona certificados y firmas digitales"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "gocryptfs"
+nombre = "gocryptfs"
+descripcion = "Cifra carpetas de forma transparente"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["MIT"]
+
+[[app]]
+id = "cryfs"
+nombre = "CryFS"
+descripcion = "Cifra carpetas destinadas a sincronización"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["LGPL-3.0-only"]
+
+[[app]]
+id = "age"
+nombre = "age"
+descripcion = "Cifra archivos con claves o frases de paso"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["BSD-3-Clause"]
+
+[[app]]
+id = "pass"
+nombre = "pass"
+descripcion = "Guarda contraseñas cifradas desde la consola"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL2"]
+
+[[app]]
+id = "qtpass"
+nombre = "QtPass"
+descripcion = "Interfaz gráfica para el gestor pass"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "mat2"
+nombre = "MAT2"
+descripcion = "Elimina metadatos de documentos y fotos"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["LGPL-3.0-or-later"]
+
+[[app]]
+id = "tor"
+nombre = "Tor"
+descripcion = "Encamina tráfico por una red de privacidad"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["BSD-3-Clause", "LGPL-3.0-only", "MIT"]
+
+[[app]]
+id = "onionshare"
+nombre = "OnionShare"
+descripcion = "Comparte archivos mediante Tor"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "signal-desktop"
+nombre = "Signal"
+descripcion = "Mensajería con cifrado de extremo a extremo"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["AGPL-3.0-only"]
+
+[[app]]
+id = "wireguard-tools"
+nombre = "Herramientas WireGuard"
+descripcion = "Administra conexiones privadas WireGuard"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "openvpn"
+nombre = "OpenVPN"
+descripcion = "Conecta con redes privadas virtuales"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "firejail"
+nombre = "Firejail"
+descripcion = "Ejecuta aplicaciones en entornos aislados"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "ufw"
+nombre = "UFW"
+descripcion = "Configura reglas de cortafuegos sencillas"
+categoria = "Privacidad"
+origen = "pacman"
+licencias = ["GPL3"]
+
+[[app]]
+id = "octave"
+nombre = "GNU Octave"
+descripcion = "Realiza cálculos numéricos y matriciales"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-3.0-or-later"]
+
+[[app]]
+id = "maxima"
+nombre = "Maxima"
+descripcion = "Resuelve expresiones de álgebra simbólica"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "r"
+nombre = "R"
+descripcion = "Analiza datos y crea gráficos estadísticos"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL"]
+
+[[app]]
+id = "stellarium"
+nombre = "Stellarium"
+descripcion = "Explora el cielo en un planetario virtual"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "kstars"
+nombre = "KStars"
+descripcion = "Observa mapas del cielo nocturno"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.1-or-later"]
+
+[[app]]
+id = "kalzium"
+nombre = "Kalzium"
+descripcion = "Consulta la tabla periódica interactiva"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "qgis"
+nombre = "QGIS"
+descripcion = "Analiza información geográfica y mapas"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "qalculate-gtk"
+nombre = "Qalculate!"
+descripcion = "Convierte unidades y calcula expresiones"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-only"]
+
+[[app]]
+id = "labplot"
+nombre = "LabPlot"
+descripcion = "Analiza datos experimentales y genera figuras"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "step"
+nombre = "Step"
+descripcion = "Simula experimentos de física"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "paraview"
+nombre = "ParaView"
+descripcion = "Visualiza conjuntos de datos científicos"
+categoria = "Ciencia"
+origen = "pacman"
+licencias = ["BSD-3-Clause"]
+
+[[app]]
+id = "gcompris-qt"
+nombre = "GCompris"
+descripcion = "Actividades educativas infantiles"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["AGPL-3.0-only"]
+
+[[app]]
+id = "marble"
+nombre = "Marble"
+descripcion = "Explora mapas y un globo terráqueo virtual"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later"]
+
+[[app]]
+id = "kgeography"
+nombre = "KGeography"
+descripcion = "Practica países, regiones y capitales"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kbruch"
+nombre = "KBruch"
+descripcion = "Practica operaciones con fracciones"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kig"
+nombre = "Kig"
+descripcion = "Construye figuras de geometría interactiva"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kmplot"
+nombre = "KmPlot"
+descripcion = "Dibuja funciones matemáticas"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "ktouch"
+nombre = "KTouch"
+descripcion = "Aprende mecanografía con ejercicios"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kturtle"
+nombre = "KTurtle"
+descripcion = "Aprende programación con una tortuga"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kwordquiz"
+nombre = "KWordQuiz"
+descripcion = "Repasa vocabulario con tarjetas"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "parley"
+nombre = "Parley"
+descripcion = "Memoriza palabras de otros idiomas"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "klettres"
+nombre = "KLettres"
+descripcion = "Relaciona letras y sonidos de idiomas"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "kanagram"
+nombre = "Kanagram"
+descripcion = "Resuelve anagramas de vocabulario"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "khangman"
+nombre = "KHangMan"
+descripcion = "Adivina palabras letra por letra"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "minuet"
+nombre = "Minuet"
+descripcion = "Entrena el oído musical"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "rocs"
+nombre = "Rocs"
+descripcion = "Estudia algoritmos sobre grafos"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "artikulate"
+nombre = "Artikulate"
+descripcion = "Practica la pronunciación de idiomas"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+
+[[app]]
+id = "blinken"
+nombre = "Blinken"
+descripcion = "Entrena la memoria con secuencias de colores"
+categoria = "Educación"
+origen = "pacman"
+licencias = ["GPL-2.0-or-later", "LGPL-2.0-or-later"]
+

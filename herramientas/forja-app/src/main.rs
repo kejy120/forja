@@ -1,7 +1,9 @@
 //! Interfaz para buscar, instalar y quitar aplicaciones desde varias fuentes.
 
+mod catalogo;
 mod comandos;
 mod fuentes;
+mod libres;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -25,8 +27,18 @@ struct Cli {
 enum Accion {
     /// Consulta repositorios, AUR y Flatpak.
     Buscar {
+        /// Exige metadatos de licencia libre y verificación en Flathub.
+        #[arg(long)]
+        libre: bool,
         #[arg(value_parser = validar)]
         nombre: String,
+    },
+    /// Lista las aplicaciones libres incluidas en la selección local.
+    Catalogo { categoria: Option<String> },
+    /// Comprueba la licencia de paquetes oficiales antes de instalar.
+    Comprobar {
+        #[arg(required=true,value_parser=validar)]
+        paquetes: Vec<String>,
     },
     /// Instala desde la primera fuente exacta disponible.
     Instalar {
@@ -256,8 +268,33 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut salida = std::io::stdout().lock();
     match cli.accion {
-        Accion::Buscar { nombre } => {
-            let resultados = fuentes::buscar(&mut Sistema, &nombre)?;
+        Accion::Catalogo { categoria } => {
+            for a in catalogo::APPS.iter().filter(|a| {
+                categoria
+                    .as_ref()
+                    .is_none_or(|c| a.categoria.to_lowercase() == c.to_lowercase())
+            }) {
+                writeln!(
+                    salida,
+                    "{}\t{}\t{}\t{}\t{}",
+                    a.categoria, a.id, a.nombre, a.origen, a.descripcion
+                )?;
+            }
+            Ok(())
+        }
+        Accion::Comprobar { paquetes } => {
+            for id in paquetes {
+                if !libres::repo(&mut Sistema, &id) {
+                    bail!("Licencia libre no comprobada: {id}");
+                }
+            }
+            Ok(())
+        }
+        Accion::Buscar { nombre, libre } => {
+            let mut resultados = fuentes::buscar(&mut Sistema, &nombre)?;
+            if libre {
+                resultados.retain(|h| libres::permitido(&mut Sistema, h));
+            }
             if resultados.is_empty() {
                 writeln!(salida, "Sin resultados para {nombre}")?;
             }
