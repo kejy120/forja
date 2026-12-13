@@ -60,3 +60,9 @@ Tarea 2 `sched_42abf56e8b7d2c1002b2c5d394d0c647` (17:45): pruebas de extremo a e
 - Probar forja-red con interfaces físicas reales (en VM ya pasa) y forja-android con APK reales.
 - Fuera de alcance por ahora: IPv6 en forja-red, procesador de presentaciones (.pptx).
 - Preguntas abiertas de `PLAN.md`: nombre final, init (systemd o runit/s6), compilar todo desde fuente o solo lo elegido.
+
+## ARM y Apple Silicon
+
+- Producir binarios con `./compilar-arm.sh`: falta en el host un linker `aarch64-linux-gnu-gcc` y el target Rust `aarch64-unknown-linux-gnu`.
+- Ejecutar `./construir-arm.sh --sin-root uefi` en un entorno con pacman/pacstrap, red y `FORJA_ROOT_HASH`, y después `pruebas/arm-qemu.sh`. Hoy solo se comprobó que EDK2 AArch64 arranca en forja-qemu.
+- La variante `rpi` y el paquete Apple Silicon no tienen prueba en hardware. M3+ limitado. Ver `docs/apple-silicon.md`.
