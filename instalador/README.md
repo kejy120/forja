@@ -113,14 +113,42 @@ cargo clippy --locked --all-features --all-targets -- -D warnings
 cargo run --locked --features gui --bin forja-install-gui
 ```
 
-El binario lee `herramientas/forja-motor/motores.toml`, `temas/*/tema.toml` y
-`perfiles/*.toml`. Para usar otra raíz de catálogos, define `FORJA_RAIZ`.
+El catálogo de motores se integra al compilar desde
+`herramientas/forja-motor/motores.toml`. Para usar otra raíz de temas y perfiles,
+define `FORJA_RAIZ`.
 El inventario usa `lsblk --json` y excluye dispositivos montados y de solo
 lectura. La primera opción disponible **no garantiza que el disco esté vacío**.
 Comprueba siempre el modelo, tamaño y ruta antes de confirmar.
 
 La GUI convierte las selecciones al mismo `Config` que la TUI. Guarda el
-navegador y los paquetes adicionales del motor en `paquetes_extra`. El resumen
+navegador en `paquetes_extra` y los escritorios secundarios en `motores_extra`. El resumen
 muestra el plan sin ejecutarlo. La acción de instalar solo se habilita cuando
 escribes la ruta exacta del disco. Inicia desde una terminal para responder a
 las contraseñas.
+
+
+## Cambiar de escritorio
+
+El motor principal se abre desde greetd. Puedes elegir motores adicionales en la GUI, escribir sus nombres en la TUI o guardar las opciones en el TOML:
+
+```toml
+motor = "sway"
+motores_extra = ["labwc", "lxqt"]
+```
+
+Para iniciar en consola usa `motor = "ninguno"` y `motores_extra = []`.
+Consulta las [estimaciones de RAM](../docs/memoria.md#motores-disponibles) para elegir.
+
+```sh
+forja-motor listar
+forja-motor instalar labwc lxqt --dry-run
+sudo forja-motor instalar labwc lxqt
+sudo forja-motor usar labwc
+sudo forja-motor quitar lxqt
+```
+
+`instalar` no cambia el motor predeterminado. `usar` configura greetd sin cerrar
+la sesión actual. Reinicia para cargar la nueva configuración. `quitar` no elimina
+el motor activo, paquetes compartidos ni dependencias; pacman comprueba que los
+paquetes no sean requeridos por otras aplicaciones. River y bspwm requieren una
+configuración de atajos propia. Cambiar la sesión no cambia el tema.
