@@ -36,6 +36,23 @@ def qemu_ruta(ruta):
     return str(ruta).replace(',', ',,')
 
 
+def muestras_sway(registro):
+    muestras = [int(x) for x in re.findall(rb'FORJA-SWAY (\d+) KiB', registro)]
+    if len(muestras) != 3 or min(muestras) <= 0:
+        raise RuntimeError('Serie de RAM de Sway incompleta o inválida')
+    return muestras
+
+
+def validar_cache(ruta):
+    paquetes = list(ruta.glob('*.pkg.tar.zst'))
+    if not paquetes:
+        raise RuntimeError('No hay paquetes en la caché de pacman')
+    for paquete in paquetes:
+        firma = paquete.with_suffix('.zst.sig')
+        if not firma.is_file() or not firma.stat().st_size:
+            raise RuntimeError(f'Falta la firma de caché: {firma.name}')
+
+
 @contextlib.contextmanager
 def vm(args, consola):
     with consola.open('wb', buffering=0) as registro:
@@ -107,7 +124,7 @@ def disco(ruta, tam):
 
 
 def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlace=None,
-         al_terminar=None, omitir_firstboot=False):
+         al_terminar=None, omitir_firstboot=False, cache=None, sesiones=False):
     carpeta = raiz / f'{modo}-{nombre}'
     carpeta.mkdir()
     args = ['qemu-system-x86_64', '-machine', 'q35,accel=kvm', '-cpu', 'host',
@@ -126,6 +143,8 @@ def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlac
     if nombre in ('instalacion', 'ubuntu', 'ntfs'):
         args += disco(carpeta / 'origen.qcow2', '32G' if nombre == 'instalacion' else '6G')
     if nombre == 'instalacion':
+        if cache:
+            args += ['-virtfs', f'local,path={qemu_ruta(cache)},mount_tag=forja_cache,security_model=none,readonly=on']
         usb = carpeta / 'rescate-usb.qcow2'
         disco(usb, '1G')
         args += ['-device', 'qemu-xhci', '-drive', f'if=none,id=rescate,format=qcow2,file={qemu_ruta(usb)}',
@@ -173,10 +192,24 @@ def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlac
                 estado = al_terminar()
         if estado == 0 and nombre == 'instalacion':
             inicio = time.monotonic()
-            with vm(instalado + ['-boot', 'order=c'] + unidad(carpeta / 'origen.qcow2'),
-                    primer_arranque) as (proc, log):
-                esperar(proc, log, re.compile(rb'FORJA-INSTALADA-MULTIUSER\r?\n'), 180)
-            print(f'  primer arranque del disco: {time.monotonic() - inicio:.2f} s', flush=True)
+            motores = ('sway', 'niri', 'i3', 'labwc', 'openbox', 'xfce') if sesiones else ('base',)
+            for motor in motores:
+                with vm(instalado + ['-boot', 'order=c', '-vga', 'virtio'] + unidad(carpeta / 'origen.qcow2'),
+                        primer_arranque) as (proc, log):
+                    marca = re.compile(fr'FORJA-INSTALADA-MULTIUSER {motor}:(\d+)\r?\n'.encode())
+                    resultado = int(esperar(proc, log, marca, 255)[1])
+                    estado = estado or resultado
+                    print(f'Sesión {motor}: {resultado}', flush=True)
+                    if sesiones:
+                        registro = primer_arranque.read_bytes()
+                        if motor == 'sway' and not resultado:
+                            muestras = muestras_sway(registro)
+                            maximo = max(muestras) * 1024 / 1_000_000
+                            print(f'Sway: {muestras} KiB. Máximo: {maximo:.2f} MB', flush=True)
+                            if maximo > 500:
+                                estado = 1
+                        print(registro[-5000:].decode(errors='replace'), flush=True)
+            print(f'  tiempo total de arranques del disco: {time.monotonic() - inicio:.2f} s', flush=True)
         return estado
     finally:
         for ruta in (salida, primer_arranque):
@@ -207,6 +240,8 @@ def main():
     parser.add_argument('--iso', type=Path, help='ISO a probar (por defecto busca una sola en out/)')
     parser.add_argument('--modo', choices=('uefi', 'bios', 'ambos'), default='ambos')
     parser.add_argument('--caso', action='append', choices=CASOS)
+    parser.add_argument('--cache', type=Path, help='Directorio de paquetes pacman de solo lectura')
+    parser.add_argument('--sesiones', action='store_true', help='Arranca seis sesiones gráficas tras instalar')
     parser.add_argument('--solo-datos', action='store_true', help='Verifica el generador sin QEMU')
     parser.add_argument('--plazo', type=int, default=3600, help='Límite por escenario en segundos')
     parser.add_argument('--omitir-firstboot', action='store_true',
@@ -240,6 +275,11 @@ def main():
             comun.mkdir()
             shutil.copyfile(AQUI / 'invitado.sh', comun / 'invitado.sh')
             shutil.copyfile(AQUI / 'ram.sh', comun / 'ram.sh')
+            if opts.cache:
+                validar_cache(opts.cache)
+                (comun / 'cache').touch()
+            if opts.sesiones:
+                shutil.copyfile(AQUI / 'sesiones.sh', comun / 'sesiones.sh')
             shutil.copyfile('instalador/forja.ejemplo.toml', comun / 'forja.toml')
             if set(casos) & {'ubuntu', 'ntfs', 'archivo', 'envio'}:
                 generar(comun / 'ficticios')
@@ -256,7 +296,8 @@ def main():
                     try:
                         def vm_caso(nombre_vm, firmware=modo, **extras):
                             return caso(iso, raiz, firmware, nombre_vm, comun, 2048, opts.plazo,
-                                        omitir_firstboot=opts.omitir_firstboot, **extras)
+                                        omitir_firstboot=opts.omitir_firstboot, cache=opts.cache,
+                                        sesiones=opts.sesiones, **extras)
 
                         if nombre == 'archivo':
                             intercambio = raiz / f'archivo-{modo}.qcow2'

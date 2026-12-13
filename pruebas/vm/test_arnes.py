@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ejecutar import esperar, esperar_login, vm
+from ejecutar import esperar, esperar_login, muestras_sway, validar_cache, vm
 
 
 class Consola(unittest.TestCase):
@@ -17,6 +17,28 @@ class Consola(unittest.TestCase):
         self.raiz = tempfile.TemporaryDirectory(dir=os.environ['JCODE_SCRATCH_DIR'])
         self.addCleanup(self.raiz.cleanup)
         self.registro = Path(self.raiz.name) / 'serie.log'
+
+    def test_ram_sway_no_admite_series_parciales(self):
+        muestra = b'FORJA-SWAY 312760 KiB 320.27 MB\r\n'
+        with self.assertRaisesRegex(RuntimeError, 'incompleta'):
+            muestras_sway(muestra * 2)
+        ruido = b'mensaje systemd\r\n' * 500
+        self.assertEqual(muestras_sway(ruido.join([muestra] * 3)), [312760] * 3)
+
+    def test_cache_requiere_firmas_separadas(self):
+        ruta = Path(self.raiz.name)
+        with self.assertRaisesRegex(RuntimeError, 'No hay paquetes'):
+            validar_cache(ruta)
+        paquete = ruta / 'linux.pkg.tar.zst'
+        paquete.touch()
+        firma = ruta / 'linux.pkg.tar.zst.sig'
+        with self.assertRaisesRegex(RuntimeError, 'Falta la firma'):
+            validar_cache(ruta)
+        firma.touch()
+        with self.assertRaisesRegex(RuntimeError, 'Falta la firma'):
+            validar_cache(ruta)
+        firma.write_bytes(b'pacman comprueba el contenido')
+        validar_cache(ruta)
 
     def test_marca_y_respuesta(self):
         programa = '''

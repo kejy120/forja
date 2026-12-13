@@ -21,6 +21,14 @@ medir() {
                exit !(t > 0 && a > 0 && t-a < 102400) }' /proc/meminfo
 }
 instalar() {
+    if [[ -f $share/cache ]]; then
+        mkdir /run/forja-cache
+        mount -t 9p -o trans=virtio,ro,version=9p2000.L forja_cache /run/forja-cache
+        sed -i '/^\[core\]$/a CacheServer = file:///run/forja-cache
+                /^\[extra\]$/a CacheServer = file:///run/forja-cache' /etc/pacman.conf
+        # shellcheck disable=SC2016 # pacman expande $repo y $arch.
+        sed -i '1i Server = https://fastly.mirror.pkgbuild.com/$repo/os/$arch' /etc/pacman.d/mirrorlist
+    fi
     local cargador=grub raiz=/dev/vda3 origen=/dev/vda1 usb=/dev/sda uuid
     if [[ $modo == uefi ]]; then
         cargador=systemd-boot
@@ -52,6 +60,9 @@ instalar() {
         -e 's/^tweaks = .*/tweaks = []/' \
         -e 's/^perfiles = .*/perfiles = ["minimalista", "privacidad"]/' \
         "$share/forja.toml" > "$trabajo/forja.toml"
+    if [[ -f $share/sesiones.sh ]]; then
+        sed -i 's/^motores_extra = .*/motores_extra = ["niri", "i3", "labwc", "openbox", "xfce"]/;s/^tweaks = .*/tweaks = ["memoria-baja"]/;s/^paquetes_extra = .*/paquetes_extra = ["nano", "mesa", "xorg-xauth"]/' "$trabajo/forja.toml"
+    fi
     if LC_ALL=C forja-install --respuestas "$trabajo/forja.toml" --ejecutar; then
         echo 'El instalador aceptó borrar un disco ocupado sin rescate' >&2
         exit 1
@@ -90,14 +101,22 @@ After=systemd-user-sessions.service
 
 [Service]
 Type=oneshot
+TimeoutStartSec=240
 ExecStart=/usr/local/lib/forja-e2e-ram instalado/$modo
-ExecStart=/usr/bin/echo FORJA-INSTALADA-MULTIUSER
-StandardOutput=tty
-TTYPath=/dev/ttyS0
+ExecStart=/usr/bin/echo FORJA-INSTALADA-MULTIUSER base:0
+StandardOutput=file:/dev/ttyS0
+StandardError=inherit
 
 [Install]
 WantedBy=multi-user.target
 UNIT
+    if [[ -f $share/sesiones.sh ]]; then
+        install -Dm755 "$share/sesiones.sh" /mnt/usr/local/lib/forja-e2e-sesiones
+        sed -i '/^ExecStart=/d; /^Type=oneshot/a ExecStart=/usr/local/lib/forja-e2e-sesiones' /mnt/etc/systemd/system/forja-e2e-test.service
+        printf '\n[initial_session]\ncommand = "env WLR_RENDERER=pixman sway"\nuser = "forja"\n' >> /mnt/etc/greetd/config.toml
+    fi
+    # El getty reinicializa la TTY y descarta la salida del servicio de medición.
+    ln -s /dev/null /mnt/etc/systemd/system/serial-getty@ttyS0.service
     ln -s ../forja-e2e-test.service /mnt/etc/systemd/system/multi-user.target.wants/
     sync
     umount -R /mnt
@@ -175,7 +194,7 @@ transferir_archivo() {
         export HOME=/run/forja-intercambio/hogar-origen FORJA_HOME=/run/forja-intercambio/hogar-origen
         mkdir "$HOME"
         cp -a "$share/ficticios/." "$HOME/"
-        forja-migrar exportar --salida /run/forja-intercambio/copia.tar.zst
+        forja-migrar exportar --solo-archivos --salida /run/forja-intercambio/copia.tar.zst
         test -s /run/forja-intercambio/copia.tar.zst
     else
         export HOME=/run/forja-intercambio/hogar-destino FORJA_HOME=/run/forja-intercambio/hogar-destino
@@ -235,7 +254,7 @@ Host forja-vm-receptora
 SSH
         cp -a "$share/ficticios/." "$base/hogar/"
         ip -4 route get 192.0.2.2
-        HOME="$base/hogar" FORJA_HOME="$base/hogar" forja-migrar enviar forja-vm-receptora
+        HOME="$base/hogar" FORJA_HOME="$base/hogar" forja-migrar enviar --solo-archivos forja-vm-receptora
     fi
 }
 red() {

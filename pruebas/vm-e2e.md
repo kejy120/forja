@@ -79,3 +79,15 @@ La ISO original en `out/` pesaba 771 043 328 bytes (735,32 MiB), por debajo del 
 | El automontaje de la ESP falló pese a haberse escrito una firma FAT32 válida | `665e21e` usa `mount -t vfat` y tipos explícitos para los demás montajes nuevos. Con el binario nuevo montado en el overlay, UEFI llegó a `pacstrap`. |
 
 En un diagnóstico con los ejecutables corregidos solo en el overlay, el rescate Ubuntu UEFI pasó: verificación SHA-256 tras copia e importación y detección de una alteración. Estos cambios temporales no modifican ni reemplazan la ISO original.
+
+## Caché, sesiones y copia sin Internet
+
+```bash
+./pruebas/vm-e2e.sh --iso out-rootless/forja-*.iso --modo uefi --caso instalacion --cache /ruta/cache-pacman --sesiones
+```
+
+`--cache` comparte por 9p un directorio de paquetes `.pkg.tar.zst` y sus firmas `.sig` de solo lectura. Puede prepararse con `pacman -Sw --cachedir /ruta/cache-pacman` y los paquetes del plan en Arch. Pacman en la VM sigue verificando las firmas y consulta un mirror para los índices y las descargas que falten. No compartas un directorio con otros datos.
+
+`--sesiones` instala Sway, Niri, i3, labwc, Openbox y Xfce con `memoria-baja`. Solo el disco desechable recibe un inicio automático de `greetd` y reserva ttyS0 para la telemetría local. Cada motor arranca por separado. La prueba comprueba proceso y socket gráfico antes y después del reposo. Sway usa tres muestras a los 60, 90 y 120 segundos. Una sesión fallida no da por buena la instalación.
+
+Los casos `archivo` y `envio` comprueban el contenido del hogar por SHA-256 sin reinstalar software. Como el live sin red no tiene índices sincronizados, usan `forja-migrar exportar --solo-archivos --salida copia.tar.zst` y `forja-migrar enviar --solo-archivos destino`. Esta opción conserva documentos y archivos privados del hogar, no solo ajustes. No consulta gestores de paquetes ni activa servicios. Protege la copia como datos privados.
