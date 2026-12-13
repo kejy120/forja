@@ -39,6 +39,9 @@ pub struct Config {
     pub android: bool,
     #[serde(default)]
     pub android_google_play: bool,
+    /// Conexión con el teléfono (Android e iOS): `KDE Connect`, `GSConnect` y `LocalSend`.
+    #[serde(default)]
+    pub telefono: bool,
     #[serde(default)]
     pub apps_extra: Vec<String>,
     #[serde(default)]
@@ -231,6 +234,53 @@ impl Config {
     }
 }
 
+/// Impresoras y escáneres modernos: IPP Everywhere, `AirPrint`, `IPP-USB` y `eSCL`.
+pub const IMPRESION: [&str; 11] = [
+    "cups",
+    "cups-browsed",
+    "avahi",
+    "nss-mdns",
+    "ipp-usb",
+    "sane-airscan",
+    "gutenprint",
+    "foomatic-db",
+    "hplip",
+    "splix",
+    "system-config-printer",
+];
+
+/// Paquetes del teléfono según el motor: `GSConnect` en GNOME, `KDE Connect` en el resto.
+#[must_use]
+pub fn paquetes_telefono(motor: &str) -> [&'static str; 2] {
+    let puente = if motor == "gnome" {
+        "gnome-shell-extension-gsconnect"
+    } else {
+        "kdeconnect"
+    };
+    [puente, "flatpak"]
+}
+
+/// Puertos 1714-1764 (`KDE Connect`) y 53317 (`LocalSend`) y `LocalSend` desde Flathub
+/// al primer arranque, cuando ya hay red.
+fn ordenes_telefono() -> Vec<String> {
+    vec![
+        concat!(
+            "cat > /mnt/etc/systemd/system/forja-telefono-inicial.service <<'FORJA_TELEFONO'\n",
+            "[Unit]\nDescription=Preparar la conexión con el teléfono\n",
+            "Wants=network-online.target\nAfter=network-online.target firewalld.service ufw.service\n",
+            "ConditionPathExists=!/var/lib/forja-telefono-inicial/listo\n",
+            "[Service]\nType=oneshot\nStateDirectory=forja-telefono-inicial\n",
+            "ExecStart=/bin/sh -c 'if command -v firewall-cmd >/dev/null; then firewall-cmd --permanent --add-port=1714-1764/tcp --add-port=1714-1764/udp --add-port=53317/tcp --add-port=53317/udp && firewall-cmd --reload; elif command -v ufw >/dev/null; then ufw allow 1714:1764/tcp && ufw allow 1714:1764/udp && ufw allow 53317; fi'\n",
+            "ExecStart=/usr/bin/flatpak install --system --noninteractive flathub org.localsend.localsend_app\n",
+            "ExecStartPost=/usr/bin/touch /var/lib/forja-telefono-inicial/listo\n",
+            "[Install]\nWantedBy=multi-user.target\nFORJA_TELEFONO",
+        )
+        .into(),
+        "arch-chroot /mnt flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo".into(),
+        "arch-chroot /mnt systemctl enable forja-telefono-inicial.service".into(),
+    ]
+}
+
 /// Genera el plan de órdenes shell de la instalación.
 ///
 /// # Errors
@@ -364,6 +414,10 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if c.prepara_android() {
         pkgs.push("waydroid");
     }
+    pkgs.extend(IMPRESION);
+    if c.telefono {
+        pkgs.extend(paquetes_telefono(&c.motor));
+    }
     if c.tweaks
         .iter()
         .any(|id| matches!(id.as_str(), "memoria-baja" | "zram"))
@@ -427,6 +481,15 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     p.push(format!("arch-chroot /mnt passwd {u}"));
     p.push("arch-chroot /mnt passwd root".into());
     p.push("arch-chroot /mnt systemctl enable NetworkManager".into());
+    // Impresión sin controladores (IPP Everywhere / AirPrint) y descubrimiento mDNS.
+    p.push(
+        "arch-chroot /mnt systemctl enable cups.socket cups-browsed.service avahi-daemon.service"
+            .into(),
+    );
+    p.push(r"sed -i -E '/^hosts:/{/mdns_minimal/!s/(resolve|dns)/mdns_minimal [NOTFOUND=return] \1/}' /mnt/etc/nsswitch.conf".into());
+    if c.telefono {
+        p.extend(ordenes_telefono());
+    }
     if let Some(motor) = principal {
         let cmd = format!("tuigreet --cmd '{}'", motor.sesion);
         p.push(format!("cat > /mnt/etc/greetd/config.toml <<'FORJA_GREETD'\n[terminal]\nvt = 1\n\n[default_session]\ncommand = {cmd:?}\nuser = \"greeter\"\nFORJA_GREETD"));
@@ -737,6 +800,26 @@ mod tests {
         }
         c.apps_extra = vec!["htop;id".into()];
         assert_eq!(plan(&c).unwrap_err(), "nombre de aplicación extra inválido");
+    }
+    #[test]
+    fn impresion_por_defecto_y_telefono_opcional() {
+        let mut c = ejemplo();
+        let p = plan(&c).unwrap().join("\n");
+        let pacstrap = p.lines().find(|l| l.starts_with("pacstrap ")).unwrap();
+        for pkg in IMPRESION {
+            assert!(pacstrap.split_whitespace().any(|x| x == pkg), "falta {pkg}");
+        }
+        assert!(p.contains("enable cups.socket cups-browsed.service avahi-daemon.service"));
+        assert!(p.contains("mdns_minimal"));
+        assert!(!p.contains("kdeconnect") && !p.contains("forja-telefono"));
+        c.telefono = true;
+        let p = plan(&c).unwrap().join("\n");
+        assert!(p.contains(" kdeconnect") && p.contains("1714-1764/udp"));
+        assert!(p.contains("org.localsend.localsend_app"));
+        assert!(p.contains("enable forja-telefono-inicial.service"));
+        c.motor = "gnome".into();
+        let p = plan(&c).unwrap().join("\n");
+        assert!(p.contains("gnome-shell-extension-gsconnect") && !p.contains(" kdeconnect"));
     }
     #[test]
     fn luks_btrfs_nvme() {

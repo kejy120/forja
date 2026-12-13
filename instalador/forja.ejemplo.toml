@@ -16,6 +16,7 @@ perfiles = ["rust-moderno"]
 red_multiple = false
 android = false
 android_google_play = false
+telefono = false
 rescatar_origen = ""
 rescatar_destino = ""
 apps_extra = []

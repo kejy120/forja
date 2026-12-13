@@ -61,6 +61,7 @@ enum Mensaje {
     RedMultiple(bool),
     Android(bool),
     GooglePlay(bool),
+    Telefono(bool),
     MismoPc(usize, &'static str),
     SinMigracion,
     RescateDestino(String),
@@ -136,6 +137,7 @@ impl App {
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
             Mensaje::Android(activar) => g.config.android = activar,
             Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
+            Mensaje::Telefono(activar) => g.config.telefono = activar,
             Mensaje::MismoPc(i, estrategia) => {
                 if let Some(s) = self.sistemas.as_ref().ok().and_then(|v| v.get(i)) {
                     if let Err(e) = mismo_pc::aplicar(&mut g.config, s, estrategia) {
@@ -216,6 +218,7 @@ impl App {
  .push(checkbox(c.red_multiple).label("Activar varias conexiones a la vez").on_toggle(Mensaje::RedMultiple))
  .push(checkbox(c.prepara_android()).label("Apps Android (APK) como apps nativas").on_toggle(Mensaje::Android))
  .push(checkbox(c.android_google_play).label("Incluir Google Play").on_toggle(Mensaje::GooglePlay))
+ .push(checkbox(c.telefono).label("Conectar el teléfono (Android e iOS)").on_toggle(Mensaje::Telefono))
  .push(text("Aplicaciones extra (separadas por comas; Distrobox como alternativa)"))
  .push(text_input("p. ej. htop, libreoffice", &self.apps).on_input(Mensaje::Apps).padding(12));},
  Importar=>cuerpo=cuerpo.push(text("Selecciona un archivo exportado de confianza, en un medio distinto al disco que se borrará. Deja vacío para omitir."))
@@ -413,6 +416,7 @@ mod pruebas {
         drop(app.actualizar(Mensaje::RedMultiple(true)));
         drop(app.actualizar(Mensaje::Android(true)));
         drop(app.actualizar(Mensaje::GooglePlay(true)));
+        drop(app.actualizar(Mensaje::Telefono(true)));
         drop(app.actualizar(Mensaje::Apps("htop, , ripgrep".into())));
         drop(app.actualizar(Mensaje::PaquetesExtra("curl, jq".into())));
         drop(app.actualizar(Mensaje::PaquetesExcluir("nano".into())));
@@ -435,7 +439,7 @@ mod pruebas {
             ("ninguno", "ninguno", "ninguno")
         );
         assert_eq!(c.perfiles, [] as [std::string::String; 0]);
-        assert!(c.red_multiple && c.android && c.android_google_play);
+        assert!(c.red_multiple && c.android && c.android_google_play && c.telefono);
         assert_eq!(c.apps_extra, ["htop", "ripgrep"]);
         assert_eq!(c.paquetes_extra, ["chromium", "curl", "jq"]);
         assert_eq!(c.paquetes_excluir, ["nano"]);

@@ -20,3 +20,14 @@ sudo
 syslinux
 systemd
 zstd
+cups
+cups-browsed
+avahi
+nss-mdns
+ipp-usb
+sane-airscan
+gutenprint
+foomatic-db
+hplip
+splix
+system-config-printer
