@@ -12,6 +12,17 @@ requiere() {
         ruta=$(command -v "$cmd") && [[ -x $ruta ]] || bloqueado "Falta $cmd ejecutable en la ISO"
     done
 }
+revisar_kernel() {
+    local malos
+    malos=$(journalctl -k -b --no-pager -o cat 2>/dev/null \
+        | grep -E 'Invalid ELF header|module verification failed|Unknown symbol|disagrees about version of symbol|failed to load module' || true)
+    if [[ -n $malos ]]; then
+        printf 'Errores de módulos del kernel:\n%s\n' "$malos" >&2
+        exit 1
+    fi
+    echo 'Kernel sin errores de carga de módulos'
+}
+revisar_kernel
 medir() {
     if [[ $modo == uefi ]]; then test -d /sys/firmware/efi; else test ! -d /sys/firmware/efi; fi
     bash "$share/ram.sh" "live/$modo"

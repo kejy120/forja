@@ -4,6 +4,8 @@ distrobox
 dosfstools
 gptfdisk
 linux
+intel-ucode
+amd-ucode
 linux-firmware-amdgpu
 linux-firmware-intel
 linux-firmware-realtek

@@ -139,7 +139,10 @@ def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlac
     instalado = args.copy()
     args += ['-boot', 'order=d',
              '-drive', f'if=ide,media=cdrom,readonly=on,format=raw,file={qemu_ruta(iso)}',
-             '-virtfs', f'local,path={qemu_ruta(comun)},mount_tag=forja_pruebas,security_model=none,readonly=on']
+             '-virtfs', f'local,path={qemu_ruta(comun)},mount_tag=forja_pruebas,security_model=none,readonly=on',
+             # Hardware tipo portátil: fuerza la carga de módulos reales desde el initramfs.
+             '-vga', 'std', '-device', 'intel-hda', '-device', 'hda-duplex',
+             '-device', 'qemu-xhci,id=portatil', '-device', 'usb-tablet,bus=portatil.0', '-device', 'e1000e']
     if nombre in ('instalacion', 'ubuntu', 'ntfs'):
         args += disco(carpeta / 'origen.qcow2', '32G' if nombre == 'instalacion' else '6G')
     if nombre == 'instalacion':

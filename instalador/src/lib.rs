@@ -584,7 +584,7 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     p.push("arch-chroot /mnt systemctl disable NetworkManager-wait-online.service".into());
     p.push("mkdir -p /mnt/etc/systemd/system.conf.d /mnt/etc/mkinitcpio.conf.d".into());
     p.push("printf '[Manager]\\nDefaultTimeoutStartSec=10s\\nDefaultTimeoutStopSec=10s\\n' > /mnt/etc/systemd/system.conf.d/forja-arranque.conf".into());
-    p.push("echo \"COMPRESSION='zstd'\" > /mnt/etc/mkinitcpio.conf.d/forja-compresion.conf".into());
+    p.push("printf \"%s\\n\" \"COMPRESSION='zstd'\" \"MODULES_DECOMPRESS='yes'\" > /mnt/etc/mkinitcpio.conf.d/forja-compresion.conf".into());
     // Impresión sin controladores (IPP Everywhere / AirPrint) y descubrimiento mDNS.
     p.push(
         "arch-chroot /mnt systemctl enable cups.socket cups-browsed.service avahi-daemon.service"
