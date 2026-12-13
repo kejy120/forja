@@ -57,6 +57,7 @@ enum Mensaje {
     Revisar,
     Editar(usize),
     Elegir(String),
+    MotorExtra(String, bool),
     RedMultiple(bool),
     Android(bool),
     GooglePlay(bool),
@@ -112,7 +113,7 @@ impl App {
                 Idioma => g.config.locale = v,
                 Disco => g.config.disco = v,
                 Usuario => g.config.usuario = v,
-                Motor => g.config.motor = v,
+                Motor => g.elegir_motor(v),
                 Tema => g.config.tema = v,
                 Terminal => g.config.terminal = v,
                 Navegador => g.navegador = v,
@@ -131,6 +132,7 @@ impl App {
                 }
                 Resumen => g.confirmacion = v,
             },
+            Mensaje::MotorExtra(id, instalar) => g.marcar_motor(id, instalar),
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
             Mensaje::Android(activar) => g.config.android = activar,
             Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
@@ -203,7 +205,7 @@ impl App {
  Idioma|Terminal|Navegador=>{let (actual,opciones)=match g.paso(){Idioma=>(&c.locale,vec!["es_ES.UTF-8","en_US.UTF-8"]),Terminal=>(&c.terminal,vec!["foot","kitty","alacritty","konsole","ninguno"]),_=>(&g.navegador,vec!["firefox","chromium","ninguno"])};for (i,v) in opciones.into_iter().enumerate(){cuerpo=cuerpo.push(opcion(v,actual,v,i==0));}},
  Disco=>{cuerpo=cuerpo.push(text("Verifica modelo y tamaño. Solo se muestran discos sin montar y con escritura. El resumen indica qué se modificará."));if g.discos.is_empty(){cuerpo=cuerpo.push(text("No hay destinos disponibles."))}for(i,d)in g.discos.iter().enumerate(){cuerpo=cuerpo.push(opcion(&d.path,&c.disco,&format!("{}   {}   {}",d.path,d.model.as_deref().unwrap_or(""),d.size),i==0));}},
  Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Si reutilizas /home, usa el mismo nombre de usuario del sistema anterior.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
- Motor=>{cuerpo=cuerpo.push(opcion("ninguno",&c.motor,"Sin escritorio",false)); for (k,m) in &g.catalogo.motores{cuerpo=cuerpo.push(opcion(k,&c.motor,&format!("{k} · {}",m.sesion),k=="sway"));}},
+ Motor=>cuerpo=cuerpo.push(vista_motores(c)),
  Tema=>{cuerpo=cuerpo.push(opcion("ninguno",&c.tema,"Sin tema",false)); for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=color_hex(hex){muestras=muestras.push(container(iced::widget::Space::new().width(21).height(25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);}},
  Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: rust-moderno. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."))
  .push(button("Sin perfiles").on_press(Mensaje::SinPerfiles))
@@ -237,6 +239,7 @@ impl App {
  for (indice, titulo) in titulos.iter().enumerate().take(PASOS.len()-1) {
      cuerpo = cuerpo.push(button(text(format!("Editar: {titulo}"))).on_press(Mensaje::Editar(indice)));
  }
+ cuerpo=cuerpo.push(text(format!("Motores extra: {}",if c.motores_extra.is_empty(){"ninguno".into()}else{c.motores_extra.join(", ")})));
  cuerpo=cuerpo.push(text(format!("{} · {} · {} · {} · {}\n{} · {} · {} · {} · {}\nPerfiles: {}",c.disco,c.esquema,c.firmware,c.bootloader,c.locale,c.usuario,c.motor,c.tema,c.terminal,g.navegador,if c.perfiles.is_empty(){"ninguno".into()}else{c.perfiles.join(", ")})))
  .push(text(format!("Varias conexiones: {}\nApps extra: {}", if c.red_multiple { "sí" } else { "no" }, if c.apps_extra.is_empty() { "ninguna".into() } else { c.apps_extra.join(", ") })))
  .push(text("Impacto en el disco").size(21))
@@ -288,6 +291,35 @@ fn lista(texto: &str) -> Vec<String> {
         .map(str::to_string)
         .collect()
 }
+fn vista_motores(c: &forja_install::Config) -> Element<'static, Mensaje> {
+    use forja_install::motores::{etiqueta, CATALOGO};
+    let mut cuerpo = column![
+        text("Elige el escritorio principal. Marca Instalar también para añadir otros."),
+        opcion("ninguno", &c.motor, "Solo consola", false),
+    ]
+    .spacing(12);
+    let memoria_baja = c.tweaks.iter().any(|t| t == "memoria-baja");
+    for (id, motor) in &*CATALOGO {
+        let mut linea = row![opcion(
+            id,
+            &c.motor,
+            &etiqueta(id, motor, memoria_baja),
+            id == "sway"
+        )]
+        .spacing(12);
+        if c.motor != "ninguno" && id != &c.motor {
+            let nombre = id.clone();
+            linea = linea.push(
+                checkbox(c.motores_extra.contains(id))
+                    .label("Instalar también")
+                    .on_toggle(move |v| Mensaje::MotorExtra(nombre.clone(), v)),
+            );
+        }
+        cuerpo = cuerpo.push(linea);
+    }
+    cuerpo.into()
+}
+
 fn opcion(
     valor: &str,
     actual: &str,
@@ -334,6 +366,22 @@ mod pruebas {
     fn siguiente(app: &mut App) {
         drop(app.actualizar(Mensaje::Siguiente));
         assert!(app.aviso.is_empty(), "{}", app.aviso);
+    }
+
+    #[test]
+    fn marca_extras_y_los_limpia_al_elegir_consola() {
+        let mut app = app();
+        app.guia.editar(3);
+        elegir(&mut app, Motor, "sway");
+        for id in ["cinnamon", "lxqt"] {
+            drop(app.actualizar(Mensaje::MotorExtra(id.into(), true)));
+        }
+        assert_eq!(app.guia.config.motores_extra, ["cinnamon", "lxqt"]);
+        elegir(&mut app, Motor, "cinnamon");
+        assert_eq!(app.guia.config.motores_extra, ["lxqt"]);
+        elegir(&mut app, Motor, "ninguno");
+        assert_eq!(app.guia.config.motores_extra, [] as [String; 0]);
+        assert!(!app.guia.simular().unwrap().contains("greetd"));
     }
 
     #[test]

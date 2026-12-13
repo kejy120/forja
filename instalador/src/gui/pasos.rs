@@ -34,11 +34,6 @@ impl Guia {
         let mut config: Config =
             toml::from_str(include_str!("../../forja.ejemplo.toml")).expect("plantilla de Forja");
         config.disco = discos.first().map(|d| d.path.clone()).unwrap_or_default();
-        if !catalogo.motores.contains_key(&config.motor) {
-            config
-                .motor
-                .clone_from(catalogo.motores.keys().next().unwrap());
-        }
         config.tema = if catalogo.temas.contains_key("forja") {
             "forja".into()
         } else {
@@ -51,6 +46,20 @@ impl Guia {
             navegador: "firefox".into(),
             indice: 0,
             confirmacion: String::new(),
+        }
+    }
+    pub fn elegir_motor(&mut self, motor: String) {
+        if motor == "ninguno" {
+            self.config.motores_extra.clear();
+        } else {
+            self.config.motores_extra.retain(|m| m != &motor);
+        }
+        self.config.motor = motor;
+    }
+    pub fn marcar_motor(&mut self, id: String, instalar: bool) {
+        self.config.motores_extra.retain(|m| m != &id);
+        if instalar && self.config.motor != "ninguno" && id != self.config.motor {
+            self.config.motores_extra.push(id);
         }
     }
     pub fn paso(&self) -> Paso {
@@ -98,14 +107,6 @@ impl Guia {
     }
     pub fn respuestas(&self) -> Result<Config, &'static str> {
         let mut c = self.config.clone();
-        if c.motor != "ninguno" {
-            let motor = self
-                .catalogo
-                .motores
-                .get(&c.motor)
-                .ok_or("Motor no disponible")?;
-            c.paquetes_extra.extend(motor.paquetes.iter().cloned());
-        }
         if self.navegador != "ninguno" {
             c.paquetes_extra.push(self.navegador.clone());
         }

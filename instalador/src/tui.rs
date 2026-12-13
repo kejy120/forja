@@ -1,6 +1,6 @@
 use super::{Config, Resultado};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
-use forja_install::{mismo_pc, perfiles};
+use forja_install::{mismo_pc, motores, perfiles};
 use ratatui::{
     widgets::{Block, Paragraph, Wrap},
     DefaultTerminal,
@@ -47,6 +47,7 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
     let mut seleccion = vec![perfiles::RECOMENDADO.to_string()];
     seleccion.retain(|nombre| catalogo.contains_key(nombre));
     let mut i = 0;
+    let mut pagina_motores = 0_usize;
     loop {
         let (nombre, valor) = &campos[i];
         let pista = match *nombre {
@@ -78,6 +79,9 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "paquetes_extra" | "paquetes_excluir" | "compilar" => {
                 "Lista TOML, p. ej. [\"nano\", \"git\"]"
             }
+            "motores_extra" => {
+                "Lista TOML, p. ej. [\"labwc\", \"lxqt\"]. Con solo consola, deja []."
+            }
             "motor" | "tema" | "terminal" => "Escribe la selección o ninguno para omitir.",
             "shell" => "bash / zsh / fish",
             _ => "Escribe el valor sin comillas.",
@@ -99,6 +103,23 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "Enter: siguiente o guardar · ↑: atrás · Ctrl+U: limpiar · Esc: salir"
         };
         let mut texto = format!("\n {nombre}\n {pista}\n\n > {valor}\n\n {ayuda}\n {aviso}");
+        let es_motor = matches!(*nombre, "motor" | "motores_extra");
+        let alto_motores = usize::from(t.size()?.height.saturating_sub(12)).max(1);
+        if es_motor {
+            let memoria_baja = campos
+                .iter()
+                .find(|(k, _)| *k == "tweaks")
+                .is_some_and(|(_, v)| v.contains("\"memoria-baja\""));
+            texto.push_str("\n Consola: motor = ninguno. RePág/AvPág: catálogo.\n");
+            for (id, motor) in motores::CATALOGO
+                .iter()
+                .skip(pagina_motores)
+                .take(alto_motores)
+            {
+                texto.push_str(&motores::etiqueta(id, motor, memoria_baja));
+                texto.push('\n');
+            }
+        }
         let es_perfil = *nombre == "perfiles";
         if es_perfil {
             let alto = usize::from(t.size()?.height.saturating_sub(7)).max(1);
@@ -160,6 +181,13 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
         match k.code {
             KeyCode::Esc => return Err("Cancelado".into()),
             KeyCode::Char('c') if ctrl => return Err("Cancelado".into()),
+            KeyCode::PageUp if es_motor => {
+                pagina_motores = pagina_motores.saturating_sub(alto_motores);
+            }
+            KeyCode::PageDown if es_motor => {
+                pagina_motores =
+                    (pagina_motores + alto_motores).min(motores::CATALOGO.len().saturating_sub(1));
+            }
             KeyCode::Char('u') if ctrl && !fijo => campos[i].1.clear(),
             KeyCode::Char(x) if !ctrl && !fijo => campos[i].1.push(x),
             KeyCode::Backspace if !fijo => {
@@ -270,7 +298,7 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
             }
             "encoger_gib" => toml::Value::Integer(v.parse()?),
             "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
-            | "tweaks" => toml::Value::try_from(
+            | "tweaks" | "motores_extra" => toml::Value::try_from(
                 toml::from_str::<toml::Table>(&format!("lista = {v}"))?
                     .remove("lista")
                     .ok_or("lista inválida")?,
@@ -285,14 +313,20 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
 }
 #[test]
 fn formulario_de_ejemplo() {
-    let campos: Vec<_> = include_str!("../forja.ejemplo.toml")
+    let mut campos: Vec<_> = include_str!("../forja.ejemplo.toml")
         .lines()
         .map(|s| {
             let (k, v) = s.split_once(" = ").unwrap();
             (k, v.trim_matches('"').to_string())
         })
         .collect();
+    campos
+        .iter_mut()
+        .find(|(k, _)| *k == "motores_extra")
+        .unwrap()
+        .1 = "[\"labwc\", \"lxqt\"]".into();
     let c = respuestas(&campos).unwrap();
+    assert_eq!(c.motores_extra, ["labwc", "lxqt"]);
     assert_eq!(c.paquetes_extra, ["nano"]);
     assert_eq!(c.perfiles, [perfiles::RECOMENDADO]);
     assert_eq!(c.apps_extra, [] as [std::string::String; 0]);

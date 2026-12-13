@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod ejecucion;
 pub mod mismo_pc;
+pub mod motores;
 pub mod perfiles;
 
 fn estrategia_borrar() -> String {
@@ -25,6 +26,8 @@ pub struct Config {
     pub zona_horaria: String,
     pub usuario: String,
     pub motor: String,
+    #[serde(default)]
+    pub motores_extra: Vec<String>,
     pub tema: String,
     pub terminal: String,
     pub shell: String,
@@ -168,6 +171,7 @@ impl Config {
         if !self.locale.ends_with(".UTF-8") || !paquete(&self.locale) {
             return Err("locale inválido");
         }
+        motores::validar(&self.motor, &self.motores_extra)?;
         if ![&self.motor, &self.tema, &self.terminal]
             .into_iter()
             .chain(&self.paquetes_extra)
@@ -316,14 +320,13 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         utils,
         &c.shell,
     ];
-    if c.motor != "ninguno" {
-        pkgs.push(match c.motor.as_str() {
-            "plasma" => "plasma-desktop",
-            "xfce" => "xfce4",
-            "gnome" => "gnome-shell",
-            "i3" => "i3-wm",
-            otro => otro,
-        });
+    let principal = motores::CATALOGO.get(&c.motor);
+    if let Some(motor) = principal {
+        pkgs.extend(["greetd", "greetd-tuigreet"]);
+        pkgs.extend(motor.paquetes.iter().map(String::as_str));
+        for extra in &c.motores_extra {
+            pkgs.extend(motores::CATALOGO[extra].paquetes.iter().map(String::as_str));
+        }
     }
     if c.terminal != "ninguno" {
         pkgs.push(&c.terminal);
@@ -361,8 +364,7 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if c.prepara_android() {
         pkgs.push("waydroid");
     }
-    if c
-        .tweaks
+    if c.tweaks
         .iter()
         .any(|id| matches!(id.as_str(), "memoria-baja" | "zram"))
     {
@@ -425,6 +427,11 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     p.push(format!("arch-chroot /mnt passwd {u}"));
     p.push("arch-chroot /mnt passwd root".into());
     p.push("arch-chroot /mnt systemctl enable NetworkManager".into());
+    if let Some(motor) = principal {
+        let cmd = format!("tuigreet --cmd '{}'", motor.sesion);
+        p.push(format!("cat > /mnt/etc/greetd/config.toml <<'FORJA_GREETD'\n[terminal]\nvt = 1\n\n[default_session]\ncommand = {cmd:?}\nuser = \"greeter\"\nFORJA_GREETD"));
+        p.push("arch-chroot /mnt systemctl enable greetd.service".into());
+    }
     p.push("mkdir -p /mnt/etc/forja".into());
     p.push(format!(
         "cat > /mnt/etc/forja/forja.toml <<'FORJA'\n{}FORJA",
@@ -465,6 +472,7 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
             "arch-chroot /mnt bash -ec 'pacman -U /home/{u}/{pkg}/*.pkg.tar.zst'"
         ));
     }
+    p.push(r#"if command -v forja-motor >/dev/null; then install -Dm755 -- "$(command -v forja-motor)" /mnt/usr/local/bin/forja-motor; fi"#.into());
     for herramienta in c.herramientas_opcionales() {
         p.push(format!(
             r#"install -Dm755 -- "$(command -v {herramienta})" /mnt/usr/local/bin/{herramienta}"#
@@ -553,6 +561,32 @@ mod tests {
     fn ejemplo() -> Config {
         toml::from_str(include_str!("../forja.ejemplo.toml")).unwrap()
     }
+    #[test]
+    fn planifica_motores_extra_sin_cambiar_el_principal() {
+        let mut c: Config = toml::from_str(include_str!("../forja.ejemplo.toml")).unwrap();
+        c.motores_extra = vec!["qtile".into(), "lxqt".into()];
+        let plan = super::plan(&c).unwrap().join("\n");
+        let pacstrap = plan.lines().find(|l| l.starts_with("pacstrap ")).unwrap();
+        for pkg in ["sway", "qtile", "lxqt-session", "greetd"] {
+            assert!(pacstrap.split_whitespace().any(|p| p == pkg));
+        }
+        assert_eq!(
+            pacstrap
+                .split_whitespace()
+                .filter(|p| *p == "xorg-server")
+                .count(),
+            1
+        );
+        assert!(plan.contains("tuigreet --cmd 'sway'"));
+        assert!(!plan.contains("tuigreet --cmd 'startx"));
+        c.motor = "ninguno".into();
+        assert!(super::plan(&c).is_err());
+        c.motores_extra.clear();
+        let consola = super::plan(&c).unwrap().join("\n");
+        assert!(!consola.contains("greetd"));
+        assert!(!consola.split_whitespace().any(|p| p == "sway"));
+    }
+
     #[test]
     fn perfiles_recomendados_y_seleccion_explicita() {
         let sin_campo =
