@@ -63,6 +63,6 @@ Tarea 2 `sched_42abf56e8b7d2c1002b2c5d394d0c647` (17:45): pruebas de extremo a e
 
 ## ARM y Apple Silicon
 
-- Producir binarios con `./compilar-arm.sh`: falta en el host un linker `aarch64-linux-gnu-gcc` y el target Rust `aarch64-unknown-linux-gnu`.
-- Ejecutar `./construir-arm.sh --sin-root uefi` en un entorno con pacman/pacstrap, red y `FORJA_ROOT_HASH`, y después `pruebas/arm-qemu.sh`. Hoy solo se comprobó que EDK2 AArch64 arranca en forja-qemu.
-- La variante `rpi` y el paquete Apple Silicon no tienen prueba en hardware. M3+ limitado. Ver `docs/apple-silicon.md`.
+- Hecho: binarios aarch64 (`./compilar-arm.sh` en distrobox forja-qemu), imagen UEFI genérica (`construir-arm.sh uefi`) arrancada en qemu-system-aarch64 + EDK2 hasta login y `forja-install --help` (`pruebas/arm-qemu.sh`), canal `forja-estable-aarch64` publicado.
+- Variante `rpi` sin construir ni probar en placa.
+- Paquete Apple Silicon solo validado estructuralmente, sin hardware. M3+ limitado. Ver `docs/apple-silicon.md`.

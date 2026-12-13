@@ -18,7 +18,7 @@ case $placa in
     rpi) kernel=(linux-rpi raspberrypi-bootloader firmware-raspberrypi) ;;
     *) echo 'Uso: construir-arm.sh [--sin-root] [uefi|rpi]' >&2; exit 2 ;;
 esac
-out=$PWD/out/arm
+out=${FORJA_ARM_OUT:-$PWD/out-arm}
 img=$out/forja-$placa.img
 [[ ! -e $img ]] || { echo "Ya existe $img" >&2; exit 1; }
 [[ -x $out/bin/forja-install ]] || { echo 'Ejecuta ./compilar-arm.sh primero' >&2; exit 1; }
@@ -33,9 +33,9 @@ r=$work/root
 mkdir -p "$r"/{dev,sys,proc,run,etc/pacman.d,var/lib/pacman,var/cache/pacman/pkg}
 limpiar() {
     for dir in run proc sys dev; do
-        if mountpoint -q "$r/$dir"; then umount -R "$r/$dir" || return 1; fi
+        if mountpoint -q "$r/$dir"; then umount -l "$r/$dir" || return 1; fi
     done
-    rm -rf -- "$work"
+    rm -rf -- "$work" "${gpg:-}"
 }
 trap limpiar EXIT
 cat > "$work/pacman.conf" <<'CONF'
@@ -43,20 +43,31 @@ cat > "$work/pacman.conf" <<'CONF'
 Architecture = aarch64
 SigLevel = Required DatabaseOptional
 [core]
-Server = https://mirror.archlinuxarm.org/$arch/$repo
+Server = http://mirror.archlinuxarm.org/$arch/$repo
 [extra]
-Server = https://mirror.archlinuxarm.org/$arch/$repo
+Server = http://mirror.archlinuxarm.org/$arch/$repo
 [alarm]
-Server = https://mirror.archlinuxarm.org/$arch/$repo
+Server = http://mirror.archlinuxarm.org/$arch/$repo
 CONF
+# El espejo ALARM no sirve HTTPS válido: la confianza viene de las firmas.
+alarm_fpr=68B3537F39A313B3E574D06777193F152BDBE6A6
+# pacman-key no admite espacios en --gpgdir.
+gpg=$(mktemp -d /tmp/forja-gpg.XXXXXXXX)
+pacman-key --gpgdir "$gpg" --init >/dev/null
+curl -fsS "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$alarm_fpr" -o "$work/alarm.asc"
+gpg --homedir "$gpg" --import "$work/alarm.asc" 2>/dev/null
+gpg --homedir "$gpg" --with-colons --fingerprint "$alarm_fpr" | grep -q "^fpr:::::::::$alarm_fpr:"
+pacman-key --gpgdir "$gpg" --lsign-key "$alarm_fpr" >/dev/null
+cache=${FORJA_ARM_CACHE:-$out/cache}
+mkdir -p "$cache"
 pkgs=(base archlinuxarm-keyring arch-install-scripts mkinitcpio networkmanager dosfstools gptfdisk btrfs-progs xfsprogs cryptsetup "${kernel[@]}")
 if [[ $(awk 'NR==1 {print $2}' /proc/self/uid_map) == 0 ]]; then
-    pacstrap -G -M -C "$work/pacman.conf" "$r" "${pkgs[@]}"
+    pacstrap -G -M -C "$work/pacman.conf" "$r" --gpgdir "$gpg" --cachedir "$cache" "${pkgs[@]}"
 else
     # pacstrap intenta montar devtmpfs y sysfs, prohibido dentro de userns.
     for dir in dev sys proc; do mount --rbind "/$dir" "$r/$dir"; done
     mount -t tmpfs tmpfs "$r/run"
-    pacman --config "$work/pacman.conf" --root "$r" --gpgdir /etc/pacman.d/gnupg -Sy --noconfirm "${pkgs[@]}"
+    pacman --config "$work/pacman.conf" --root "$r" --gpgdir "$gpg" --cachedir "$cache" --disable-sandbox -Sy --noconfirm "${pkgs[@]}"
 fi
 for dir in dev sys proc; do mountpoint -q "$r/$dir" || mount --rbind "/$dir" "$r/$dir"; done
 mountpoint -q "$r/run" || mount -t tmpfs tmpfs "$r/run"
@@ -65,7 +76,7 @@ install -m644 "$work/pacman.conf" "$r/etc/pacman.conf"
 install -Dm755 -t "$r/usr/local/bin" "$out"/bin/forja-*
 chroot "$r" pacman-key --init
 chroot "$r" pacman-key --populate archlinuxarm
-for dir in run proc sys dev; do umount -R "$r/$dir"; done
+for dir in run proc sys dev; do umount -l "$r/$dir"; done
 systemctl --root="$r" enable NetworkManager.service
 printf 'forja-arm
 ' > "$r/etc/hostname"
