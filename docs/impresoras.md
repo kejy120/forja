@@ -3,8 +3,8 @@
 ## Impresoras sin controladores (por defecto)
 
 La ISO y todo sistema instalado incluyen `cups`, `cups-browsed`, `avahi`,
-`nss-mdns`, `ipp-usb`, `sane-airscan`, `gutenprint`, `foomatic-db`, `hplip`,
-`splix` y `system-config-printer`. El instalador activa `cups.socket`,
+`nss-mdns`, `ipp-usb`, `sane-airscan`, `gutenprint`, `foomatic-db`, `hplip`
+y `system-config-printer`. El instalador activa `cups.socket`,
 `cups-browsed.service` y `avahi-daemon.service`, y añade `mdns_minimal` a la
 línea `hosts:` de `/etc/nsswitch.conf`.
 
@@ -24,7 +24,7 @@ scanimage -L                    # escáneres eSCL/WSD
 ```
 
 Para modelos antiguos quedan `gutenprint`, `foomatic-db`, `hplip` (HP) y
-`splix` (Samsung/Xerox SPL) y la interfaz `system-config-printer`.
+la interfaz `system-config-printer`.
 
 ## Teléfono (opcional)
 

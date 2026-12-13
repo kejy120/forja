@@ -271,7 +271,7 @@ impl Config {
 }
 
 /// Impresoras y escáneres modernos: IPP Everywhere, `AirPrint`, `IPP-USB` y `eSCL`.
-pub const IMPRESION: [&str; 11] = [
+pub const IMPRESION: [&str; 10] = [
     "cups",
     "cups-browsed",
     "avahi",
@@ -281,7 +281,6 @@ pub const IMPRESION: [&str; 11] = [
     "gutenprint",
     "foomatic-db",
     "hplip",
-    "splix",
     "system-config-printer",
 ];
 
@@ -923,7 +922,13 @@ mod tests {
         let mut c = ejemplo();
         let p = plan(&c).unwrap().join("\n");
         let pacstrap = p.lines().find(|l| l.starts_with("pacstrap ")).unwrap();
+        let live = include_str!("../../iso/packages.x86_64");
+        assert!(!live
+            .lines()
+            .chain(pacstrap.split_whitespace())
+            .any(|pkg| pkg == "splix"));
         for pkg in IMPRESION {
+            assert!(live.lines().any(|x| x == pkg), "falta {pkg} en la ISO");
             assert!(pacstrap.split_whitespace().any(|x| x == pkg), "falta {pkg}");
         }
         assert!(p.contains("enable cups.socket cups-browsed.service avahi-daemon.service"));
