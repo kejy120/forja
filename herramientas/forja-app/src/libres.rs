@@ -31,7 +31,7 @@ fn pacman(texto: &str, id: &str) -> bool {
         }
     }
     nombre == Some(id)
-        && !licencias.is_empty()
+        && !licencias.trim().is_empty()
         && licencias.split("  ").filter(|s| !s.is_empty()).all(libre)
 }
 

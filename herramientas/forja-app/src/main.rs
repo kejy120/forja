@@ -4,6 +4,7 @@ mod catalogo;
 mod comandos;
 mod fuentes;
 mod libres;
+mod tienda;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
@@ -32,6 +33,11 @@ enum Accion {
         libre: bool,
         #[arg(value_parser = validar)]
         nombre: String,
+    },
+    /// Selecciona varias aplicaciones libres por nombre o categoría en la terminal.
+    Tienda {
+        #[arg(long)]
+        simular: bool,
     },
     /// Lista las aplicaciones libres incluidas en la selección local.
     Catalogo { categoria: Option<String> },
@@ -271,6 +277,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut salida = std::io::stdout().lock();
     match cli.accion {
+        Accion::Tienda { simular } => tienda::abrir(simular, &mut salida),
         Accion::Catalogo { categoria } => {
             for a in catalogo::APPS.iter().filter(|a| {
                 categoria
