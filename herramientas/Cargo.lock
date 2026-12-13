@@ -209,6 +209,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "forja-compat"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+]
+
+[[package]]
+name = "forja-enlace"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+]
+
+[[package]]
 name = "forja-migrar"
 version = "0.1.0"
 dependencies = [
