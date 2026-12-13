@@ -63,20 +63,22 @@ fn consulta(e: &mut impl Ejecutor, url: &str) -> Option<Value> {
     serde_json::from_str(&salida).ok()
 }
 
-pub fn repo(e: &mut impl Ejecutor, id: &str) -> bool {
-    e.consultar(
-        Orden::nueva("pacman", &["-Si", "--color", "never", "--", id]),
-        false,
-    )
-    .ok()
-    .flatten()
-    .is_some_and(|s| pacman(&s, id))
+pub fn repo(e: &mut impl Ejecutor, id: &str, base: Option<&str>) -> bool {
+    let mut args = vec!["-Si", "--color", "never"];
+    if let Some(ruta) = base {
+        args.extend(["--dbpath", ruta]);
+    }
+    args.extend(["--", id]);
+    e.consultar(Orden::nueva("pacman", &args), false)
+        .ok()
+        .flatten()
+        .is_some_and(|s| pacman(&s, id))
 }
 
 pub fn permitido(e: &mut impl Ejecutor, h: &Hallazgo) -> bool {
     let id = &h.id;
     match &h.fuente {
-        Fuente::Pacman => repo(e, id),
+        Fuente::Pacman => repo(e, id, None),
         Fuente::Aur { .. } => consulta(e, &format!("https://aur.archlinux.org/rpc/v5/info/{id}"))
             .is_some_and(|j| aur(&j, id)),
         Fuente::Flatpak { remoto } if remoto == "flathub" => {

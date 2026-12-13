@@ -34,6 +34,9 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
         })
         .collect();
     campos[0].1.clear();
+    campos.retain(|(k, _)| *k != "gestos");
+    let mut gestos = false;
+    let mut apps = Vec::new();
     let (sistemas, mut aviso) = match mismo_pc::detectar() {
         Ok(v) => (v, String::new()),
         Err(e) => (Vec::new(), e),
@@ -50,6 +53,12 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
     let mut pagina_motores = 0_usize;
     loop {
         let (nombre, valor) = &campos[i];
+        if *nombre == "apps_libres" {
+            let avanzar = elegir_apps(t, &mut apps, &mut gestos)?;
+            campos[i].1 = toml::Value::try_from(&apps)?.to_string();
+            i = if avanzar { i + 1 } else { i.saturating_sub(1) };
+            continue;
+        }
         let pista = match *nombre {
             "disco" => {
                 "Ruta del disco de destino, p. ej. /dev/vda. Revisa el impacto antes de confirmar."
@@ -201,7 +210,10 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             KeyCode::Up => i = i.saturating_sub(1),
             KeyCode::Enter if i + 1 < campos.len() => i += 1,
             KeyCode::Enter => match respuestas(&campos) {
-                Ok(c) => return Ok(c),
+                Ok(mut c) => {
+                    c.gestos = gestos;
+                    return Ok(c);
+                }
                 Err(e) => aviso = e.to_string(),
             },
             _ => {}
@@ -299,6 +311,7 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     for (k, v) in campos {
         let valor = match *k {
             "luks"
+            | "gestos"
             | "red_multiple"
             | "android"
             | "android_google_play"
@@ -306,12 +319,14 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
             | "drivers"
             | "compat_arquitecturas" => toml::Value::Boolean(v.parse()?),
             "encoger_gib" => toml::Value::Integer(v.parse()?),
-            "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
-            | "tweaks" | "motores_extra" | "enlace" | "widgets" => toml::Value::try_from(
-                toml::from_str::<toml::Table>(&format!("lista = {v}"))?
-                    .remove("lista")
-                    .ok_or("lista inválida")?,
-            )?,
+            "perfiles" | "apps_libres" | "paquetes_extra" | "paquetes_excluir" | "compilar"
+            | "apps_extra" | "tweaks" | "motores_extra" | "enlace" | "widgets" => {
+                toml::Value::try_from(
+                    toml::from_str::<toml::Table>(&format!("lista = {v}"))?
+                        .remove("lista")
+                        .ok_or("lista inválida")?,
+                )?
+            }
             _ => toml::Value::String(v.clone()),
         };
         tabla.insert(k.to_string(), valor);
@@ -334,7 +349,15 @@ fn formulario_de_ejemplo() {
         .find(|(k, _)| *k == "motores_extra")
         .unwrap()
         .1 = "[\"labwc\", \"lxqt\"]".into();
+    campos
+        .iter_mut()
+        .find(|(k, _)| *k == "apps_libres")
+        .unwrap()
+        .1 = "[\"krita\", \"gimp\"]".into();
+    campos.iter_mut().find(|(k, _)| *k == "gestos").unwrap().1 = "true".into();
     let c = respuestas(&campos).unwrap();
+    assert!(c.gestos);
+    assert_eq!(c.apps_libres, ["krita", "gimp"]);
     assert_eq!(c.motores_extra, ["labwc", "lxqt"]);
     assert_eq!(c.paquetes_extra, ["nano"]);
     assert_eq!(c.perfiles, [perfiles::RECOMENDADO]);
@@ -361,4 +384,89 @@ fn mismo_pc_rellena_campos() {
         (c.estrategia.as_str(), c.home_existente.as_str()),
         ("reutilizar_home", "/dev/vda3")
     );
+}
+
+fn elegir_apps(
+    t: &mut DefaultTerminal,
+    seleccion: &mut Vec<String>,
+    gestos: &mut bool,
+) -> Resultado<bool> {
+    use forja_install::aplicaciones::{marcar, Busqueda};
+    use std::fmt::Write as _;
+    use std::{sync::mpsc, time::Duration};
+    let mut b = Busqueda::default();
+    let (tx, rx) = mpsc::channel::<(String, Vec<String>)>();
+    let mut cursor = 0_usize;
+    loop {
+        for (filtro, ids) in rx.try_iter() {
+            b.recibir(&filtro, ids);
+        }
+        let filas = b.filas(seleccion);
+        cursor = cursor.min(filas.len());
+        let alto = usize::from(t.size()?.height.saturating_sub(7)).max(1);
+        let mut texto=format!(" ↑/↓ mover · Espacio marcar · ← atrás · Enter continuar\n Buscar (Arch desde 3 letras): {} · {} seleccionadas\n {} [{}] Gestos del touchpad\n",b.filtro,seleccion.len(),if cursor==0{">"}else{" "},if *gestos{"x"}else{" "});
+        for (n, (categoria, id, nombre)) in filas
+            .iter()
+            .enumerate()
+            .skip(cursor.saturating_sub(alto))
+            .take(alto)
+        {
+            let foco = if cursor == n + 1 { ">" } else { " " };
+            let marca = if seleccion.iter().any(|v| v == id) {
+                "x"
+            } else {
+                " "
+            };
+            writeln!(texto, " {foco} [{marca}] {categoria} · {nombre}")?;
+        }
+        t.draw(|f| {
+            f.render_widget(
+                Paragraph::new(texto)
+                    .block(Block::bordered().title(" Aplicaciones libres · opcional ")),
+                f.area(),
+            );
+        })?;
+        if !event::poll(Duration::from_millis(120))? {
+            continue;
+        }
+        let Event::Key(k) = event::read()? else {
+            continue;
+        };
+        if k.kind == KeyEventKind::Release {
+            continue;
+        }
+        let mut filtro = b.filtro.clone();
+        match k.code {
+            KeyCode::Esc => return Err("Cancelado".into()),
+            KeyCode::Char('c') if k.modifiers.contains(KeyModifiers::CONTROL) => {
+                return Err("Cancelado".into())
+            }
+            KeyCode::Up => cursor = cursor.saturating_sub(1),
+            KeyCode::Down => cursor += 1,
+            KeyCode::PageUp => cursor = cursor.saturating_sub(alto),
+            KeyCode::PageDown => cursor += alto,
+            KeyCode::Left => return Ok(false),
+            KeyCode::Enter => return Ok(true),
+            KeyCode::Char(' ') if cursor == 0 => *gestos = !*gestos,
+            KeyCode::Char(' ') => {
+                let id = filas[cursor - 1].1.to_owned();
+                let activo = !seleccion.contains(&id);
+                marcar(seleccion, &id, activo);
+            }
+            KeyCode::Char(c) if filtro.len() < 64 => filtro.push(c),
+            KeyCode::Backspace => {
+                filtro.pop();
+            }
+            _ => {}
+        }
+        if filtro != b.filtro {
+            cursor = 1;
+            if let Some(buscar) = b.cambiar(filtro) {
+                let canal = tx.clone();
+                std::thread::spawn(move || {
+                    let _ = canal.send(buscar());
+                });
+            }
+        }
+    }
 }

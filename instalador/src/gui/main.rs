@@ -1,7 +1,10 @@
 mod catalogo;
 mod pasos;
 use catalogo::Catalogo;
-use forja_install::{mismo_pc, perfiles};
+use forja_install::{
+    aplicaciones::{marcar, Busqueda},
+    mismo_pc, perfiles,
+};
 use iced::{
     widget::{
         button, checkbox, column, container, progress_bar, row, scrollable, text, text_input,
@@ -9,8 +12,23 @@ use iced::{
     },
     Color, Element, Fill, Font, Task, Theme,
 };
-#[allow(clippy::enum_glob_use)] // Los once pasos se nombran en todo el asistente.
+#[allow(clippy::enum_glob_use)] // Los pasos se nombran en todo el asistente.
 use pasos::{Guia, Paso::*, PASOS};
+
+const TITULOS: [&str; PASOS.len()] = [
+    "Idioma del sistema",
+    "Disco de destino",
+    "Cuenta de usuario",
+    "Motor gráfico",
+    "Tema de escritorio",
+    "Terminal",
+    "Navegador",
+    "Perfiles opcionales",
+    "Aplicaciones libres",
+    "Importar desde otro sistema",
+    "Ajustes opcionales",
+    "Revisa la instalación",
+];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let base = perfiles::raiz();
@@ -36,6 +54,7 @@ struct App {
     aviso: String,
     bloqueado: bool,
     apps: String,
+    busqueda: Busqueda,
     paquetes_extra: String,
     paquetes_excluir: String,
     tweaks: String,
@@ -71,6 +90,10 @@ enum Mensaje {
     SinMigracion,
     RescateDestino(String),
     Apps(String),
+    BuscarLibre(String),
+    Resultados(String, Vec<String>),
+    Libre(String, bool),
+    Gestos(bool),
     PaquetesExtra(String),
     PaquetesExcluir(String),
     SinPerfiles,
@@ -86,10 +109,50 @@ impl App {
             aviso: String::new(),
             bloqueado: false,
             apps: String::new(),
+            busqueda: Busqueda::default(),
             paquetes_extra: "nano".into(),
             paquetes_excluir: String::new(),
             sistemas,
         }
+    }
+    fn elegir(&mut self, v: String) {
+        let g = &mut self.guia;
+        match g.paso() {
+            Idioma => g.config.locale = v,
+            Disco => g.config.disco = v,
+            Usuario => g.config.usuario = v,
+            Motor => g.elegir_motor(v),
+            Tema => g.config.tema = v,
+            Terminal => g.config.terminal = v,
+            Navegador => g.navegador = v,
+            Perfiles => {
+                let lista = &mut g.config.perfiles;
+                if lista.contains(&v) {
+                    lista.retain(|s| s != &v);
+                } else {
+                    lista.push(v);
+                }
+            }
+            Libres => {}
+            Importar => g.config.migrar_desde = v,
+            Ajustes => {
+                g.config.tweaks = lista(&v);
+                self.tweaks = v;
+            }
+            Resumen => g.confirmacion = v,
+        }
+    }
+    fn buscar(&mut self, filtro: String) -> Task<Mensaje> {
+        if let Some(buscar) = self.busqueda.cambiar(filtro) {
+            let (tx, rx) = iced::futures::channel::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = tx.send(buscar());
+            });
+            return Task::perform(async move { rx.await.unwrap_or_default() }, |(q, ids)| {
+                Mensaje::Resultados(q, ids)
+            });
+        }
+        Task::none()
     }
     fn actualizar(&mut self, m: Mensaje) -> Task<Mensaje> {
         if let Mensaje::Fin(resultado) = m {
@@ -104,6 +167,10 @@ impl App {
         let g = &mut self.guia;
         self.aviso.clear();
         match m {
+            Mensaje::BuscarLibre(filtro) => return self.buscar(filtro),
+            Mensaje::Resultados(q, ids) => self.busqueda.recibir(&q, ids),
+            Mensaje::Libre(id, activo) => marcar(&mut g.config.apps_libres, &id, activo),
+            Mensaje::Gestos(activo) => g.config.gestos = activo,
             Mensaje::Atras => g.volver(),
             Mensaje::Siguiente => {
                 if let Err(e) = g.avanzar() {
@@ -116,29 +183,7 @@ impl App {
                 }
             }
             Mensaje::Editar(indice) => g.editar(indice),
-            Mensaje::Elegir(v) => match g.paso() {
-                Idioma => g.config.locale = v,
-                Disco => g.config.disco = v,
-                Usuario => g.config.usuario = v,
-                Motor => g.elegir_motor(v),
-                Tema => g.config.tema = v,
-                Terminal => g.config.terminal = v,
-                Navegador => g.navegador = v,
-                Perfiles => {
-                    let lista = &mut g.config.perfiles;
-                    if lista.contains(&v) {
-                        lista.retain(|s| s != &v);
-                    } else {
-                        lista.push(v);
-                    }
-                }
-                Importar => g.config.migrar_desde = v,
-                Ajustes => {
-                    g.config.tweaks = lista(&v);
-                    self.tweaks = v;
-                }
-                Resumen => g.confirmacion = v,
-            },
+            Mensaje::Elegir(v) => self.elegir(v),
             Mensaje::MotorExtra(id, instalar) => g.marcar_motor(id, instalar),
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
             Mensaje::Drivers(activar) => g.config.drivers = activar,
@@ -204,22 +249,45 @@ impl App {
         }
         Task::none()
     }
+    fn vista_libres(&self) -> Element<'_, Mensaje> {
+        let c = &self.guia.config;
+        let mut cuerpo = Column::new().spacing(10).width(Fill);
+
+        cuerpo = cuerpo
+            .push(
+                checkbox(c.gestos)
+                    .label("Gestos del touchpad")
+                    .on_toggle(Mensaje::Gestos),
+            )
+            .push(
+                text_input(
+                    "Buscar en el catálogo y en Arch (desde 3 letras)",
+                    &self.busqueda.filtro,
+                )
+                .on_input(Mensaje::BuscarLibre)
+                .padding(10),
+            )
+            .push(text(format!(
+                "Opcional · {} seleccionadas",
+                c.apps_libres.len()
+            )));
+        let mut categoria = "";
+        for (grupo, id, nombre) in self.busqueda.filas(&c.apps_libres) {
+            if categoria != grupo {
+                categoria = grupo;
+                cuerpo = cuerpo.push(text(grupo).size(21));
+            }
+            cuerpo = cuerpo.push(
+                checkbox(c.apps_libres.iter().any(|s| s == id))
+                    .label(nombre)
+                    .on_toggle(move |v| Mensaje::Libre(id.into(), v)),
+            );
+        }
+        cuerpo.into()
+    }
     fn vista(&self) -> Element<'_, Mensaje> {
         let g = &self.guia;
         let c = &g.config;
-        let titulos = [
-            "Idioma del sistema",
-            "Disco de destino",
-            "Cuenta de usuario",
-            "Motor gráfico",
-            "Tema de escritorio",
-            "Terminal",
-            "Navegador",
-            "Perfiles opcionales",
-            "Importar desde otro sistema",
-            "Ajustes opcionales",
-            "Revisa la instalación",
-        ];
         let mut cuerpo = Column::new().spacing(12).width(Fill);
         match g.paso(){
  Idioma|Terminal|Navegador=>{let (actual,opciones)=match g.paso(){Idioma=>(&c.locale,vec!["es_ES.UTF-8","en_US.UTF-8"]),Terminal=>(&c.terminal,vec!["foot","kitty","alacritty","konsole","ninguno"]),_=>(&g.navegador,vec!["firefox","chromium","ninguno"])};for (i,v) in opciones.into_iter().enumerate(){cuerpo=cuerpo.push(opcion(v,actual,v,i==0));}},
@@ -227,6 +295,7 @@ impl App {
  Usuario=>cuerpo=cuerpo.push(text("Nombre recomendado: forja. Si reutilizas /home, usa el mismo nombre de usuario del sistema anterior.")).push(text_input("Usuario",&c.usuario).on_input(Mensaje::Elegir).padding(12)),
  Motor=>cuerpo=cuerpo.push(vista_motores(c)),
  Tema=>{cuerpo=cuerpo.push(opcion("ninguno",&c.tema,"Sin tema",false)); for(k,t)in &g.catalogo.temas{let mut muestras=row![].spacing(3);for hex in t.paleta.values(){if let Some(color)=color_hex(hex){muestras=muestras.push(container(iced::widget::Space::new().width(21).height(25)).style(move |_|container::background(color)));}}cuerpo=cuerpo.push(opcion(k,&c.tema,k,k=="forja")).push(muestras);}},
+ Libres=>cuerpo=cuerpo.push(self.vista_libres()),
  Perfiles=>{cuerpo=cuerpo.push(text("Recomendado: rust-moderno. Solo se instalarán paquetes de repositorios oficiales. AUR y Flatpak quedan pendientes."))
  .push(button("Sin perfiles").on_press(Mensaje::SinPerfiles))
  .push(text("Paquetes por nombre, separados por comas"))
@@ -263,9 +332,10 @@ impl App {
  .push(text("Widgets iniciales de forja-widgets separados por comas. Deja vacío para omitir."))
  .push(text_input("p. ej. reloj", &self.widgets).on_input(Mensaje::Widgets).padding(12)),
  Resumen=>{
- for (indice, titulo) in titulos.iter().enumerate().take(PASOS.len()-1) {
+ for (indice, titulo) in TITULOS.iter().enumerate().take(PASOS.len()-1) {
      cuerpo = cuerpo.push(button(text(format!("Editar: {titulo}"))).on_press(Mensaje::Editar(indice)));
  }
+ cuerpo=cuerpo.push(text(format!("Aplicaciones libres: {} · Gestos del touchpad: {}",c.apps_libres.join(", "),if c.gestos{"sí"}else{"no"})));
  cuerpo=cuerpo.push(text(format!("Motores extra: {}",if c.motores_extra.is_empty(){"ninguno".into()}else{c.motores_extra.join(", ")})));
  cuerpo=cuerpo.push(text(format!("{} · {} · {} · {} · {}\n{} · {} · {} · {} · {}\nPerfiles: {}",c.disco,c.esquema,c.firmware,c.bootloader,c.locale,c.usuario,c.motor,c.tema,c.terminal,g.navegador,if c.perfiles.is_empty(){"ninguno".into()}else{c.perfiles.join(", ")})))
  .push(text(format!("Varias conexiones: {}\nApps extra: {}", if c.red_multiple { "sí" } else { "no" }, if c.apps_extra.is_empty() { "ninguna".into() } else { c.apps_extra.join(", ") })))
@@ -295,11 +365,11 @@ impl App {
             column![
                 text(format!("FORJA    /    {} de {}", g.indice + 1, PASOS.len())).size(15),
                 progress_bar(
-                    0.0..=11.0,
-                    f32::from(u8::try_from(g.indice + 1).unwrap_or(11))
+                    0.0..=12.0,
+                    f32::from(u8::try_from(g.indice + 1).unwrap_or(12))
                 )
                 .girth(4),
-                text(titulos[g.indice]).size(32),
+                text(TITULOS[g.indice]).size(32),
                 scrollable(cuerpo).height(Fill),
                 text(&self.aviso),
                 pie
@@ -455,6 +525,14 @@ mod pruebas {
         drop(app.actualizar(Mensaje::PaquetesExtra("curl, jq".into())));
         drop(app.actualizar(Mensaje::PaquetesExcluir("nano".into())));
         siguiente(&mut app);
+        assert_eq!(app.guia.paso(), Libres);
+        for id in ["krita", "gimp"] {
+            drop(app.actualizar(Mensaje::Libre(id.into(), true)));
+        }
+        drop(app.actualizar(Mensaje::Gestos(true)));
+        assert_eq!(app.guia.config.apps_libres, ["krita", "gimp"]);
+        assert!(app.guia.config.gestos);
+        siguiente(&mut app);
         elegir(&mut app, Importar, "/media/copias/exportacion.tar.zst");
         drop(app.actualizar(Mensaje::MismoPc(0, "reutilizar_home")));
         siguiente(&mut app);
@@ -490,7 +568,7 @@ mod pruebas {
     #[test]
     fn el_borrado_requiere_destino_de_rescate_y_se_puede_quitar_la_seleccion() {
         let mut app = app();
-        app.guia.editar(8);
+        app.guia.editar(9);
         drop(app.actualizar(Mensaje::MismoPc(0, "borrar")));
         drop(app.actualizar(Mensaje::Siguiente));
         assert_eq!(app.guia.paso(), Importar);

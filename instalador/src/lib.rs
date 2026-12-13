@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+pub mod aplicaciones;
 pub mod ejecucion;
 pub mod mismo_pc;
 pub mod motores;
@@ -44,6 +45,10 @@ pub struct Config {
     pub telefono: bool,
     #[serde(default)]
     pub apps_extra: Vec<String>,
+    #[serde(default)]
+    pub apps_libres: Vec<String>,
+    #[serde(default)]
+    pub gestos: bool,
     #[serde(default)]
     pub paquetes_extra: Vec<String>,
     #[serde(default)]
@@ -122,7 +127,7 @@ impl Config {
         self.red_multiple
             .then_some("forja-red")
             .into_iter()
-            .chain(self.necesita_apps().then_some("forja-app"))
+            .chain((self.necesita_apps() || !self.apps_libres.is_empty()).then_some("forja-app"))
             .chain(
                 (!self.migrar_desde.is_empty() || self.rescata() || self.estrategia == "al_lado")
                     .then_some("forja-migrar"),
@@ -214,6 +219,7 @@ impl Config {
         if !self
             .apps_extra
             .iter()
+            .chain(&self.apps_libres)
             .all(|s| paquete(s) && s.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric))
         {
             return Err("nombre de aplicación extra inválido");
@@ -236,6 +242,10 @@ impl Config {
             return Err("origen o destino de rescate inválido");
         }
         mismo_pc::validar(self)?;
+        self.validar_opciones()
+    }
+
+    fn validar_opciones(&self) -> Result<(), &'static str> {
         if !self
             .enlace
             .iter()
@@ -353,6 +363,12 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     for herramienta in c.herramientas_opcionales() {
         p.push(format!("command -v {herramienta} >/dev/null || {{ echo 'Falta {herramienta} en el medio live' >&2; exit 1; }}"));
     }
+    if !c.apps_libres.is_empty() {
+        p.push(format!(
+            "forja-app comprobar --sincronizar -- {}",
+            c.apps_libres.join(" ")
+        ));
+    }
     if !c.migrar_desde.is_empty() {
         p.push(format!("forja_origen=$(realpath -e -- {})\n[[ -f $forja_origen && -r $forja_origen ]] || {{ echo 'No se puede leer el archivo de migración' >&2; exit 1; }}", cita_shell(&c.migrar_desde)));
     }
@@ -466,6 +482,12 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
             .iter()
             .map(String::as_str)
             .filter(|p| !excluidos.contains(p)),
+    );
+    pkgs.extend(
+        c.apps_libres
+            .iter()
+            .map(String::as_str)
+            .filter(|id| !excluidos.contains(id)),
     );
     for nombre in &c.perfiles {
         let perfil = catalogo.get(nombre).ok_or("Perfil desconocido")?;
@@ -651,16 +673,22 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
         p.push("if ! forja-drivers aplicar --raiz /mnt; then echo 'No se pudieron instalar los controladores. Repite después con: sudo forja-drivers aplicar' >&2; fi".into());
     }
     for (id, pkg, sistema, usuario) in ENLACE.iter().filter(|e| c.enlace.iter().any(|x| x == e.0)) {
+        use std::fmt::Write as _;
         let mut o = format!("arch-chroot /mnt pacman -S --needed --noconfirm {pkg}");
         if !sistema.is_empty() {
-            o.push_str(&format!(" && arch-chroot /mnt systemctl enable {sistema}"));
+            let _ = write!(o, " && arch-chroot /mnt systemctl enable {sistema}");
         }
         if !usuario.is_empty() {
-            o.push_str(&format!(
+            let _ = write!(
+                o,
                 " && arch-chroot /mnt systemctl --global enable {usuario}"
-            ));
+            );
         }
         p.push(format!("if ! {{ {o}; }}; then echo 'No se pudo preparar {id}. Repite después con: forja-enlace activar {id}' >&2; fi"));
+    }
+    if c.gestos {
+        p.push(r#"if command -v forja-gestos >/dev/null; then install -Dm755 -- "$(command -v forja-gestos)" /mnt/usr/local/bin/forja-gestos; fi"#.into());
+        p.push(format!("if [ -x /mnt/usr/local/bin/forja-gestos ]; then arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-gestos activar || echo 'Reintenta forja-gestos activar al iniciar sesión' >&2; fi"));
     }
     if !c.widgets.is_empty() {
         let ids = c.widgets.join(" ");
@@ -694,6 +722,30 @@ mod tests {
         assert!(p.contains("command -v forja-drivers"));
         assert!(p.contains("forja-drivers aplicar --raiz /mnt"));
         assert!(p.find("forja-drivers aplicar").unwrap() < p.find("umount -R /mnt").unwrap());
+    }
+
+    #[test]
+    fn apps_libres_se_comprueban_antes_de_particionar() {
+        let mut c = ejemplo();
+        let base = plan(&c).unwrap().join("\n");
+        assert!(!base.contains("forja-gestos") && !base.contains("forja-app comprobar"));
+        c.apps_libres = vec!["krita".into(), "gimp".into()];
+        c.gestos = true;
+        let p = plan(&c).unwrap().join("\n");
+        assert!(
+            p.find("forja-app comprobar --sincronizar -- krita gimp")
+                .unwrap()
+                < p.find("sgdisk").unwrap()
+        );
+        assert!(p
+            .lines()
+            .any(|l| l.starts_with("pacstrap ") && l.contains("krita gimp")));
+        assert!(
+            p.contains("if [ -x /mnt/usr/local/bin/forja-gestos ]")
+                && p.contains("forja-gestos activar")
+        );
+        c.apps_libres.push("krita;id".into());
+        assert!(plan(&c).is_err());
     }
 
     #[test]

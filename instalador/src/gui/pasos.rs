@@ -11,14 +11,16 @@ pub enum Paso {
     Terminal,
     Navegador,
     Perfiles,
+    Libres,
     Importar,
     Ajustes,
     Resumen,
 }
 #[allow(clippy::enum_glob_use)]
 use Paso::*;
-pub const PASOS: [Paso; 11] = [
-    Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Importar, Ajustes, Resumen,
+pub const PASOS: [Paso; 12] = [
+    Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Libres, Importar, Ajustes,
+    Resumen,
 ];
 #[derive(Clone)]
 pub struct Guia {

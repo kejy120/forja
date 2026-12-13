@@ -37,6 +37,9 @@ enum Accion {
     Catalogo { categoria: Option<String> },
     /// Comprueba la licencia de paquetes oficiales antes de instalar.
     Comprobar {
+        /// Descarga bases nuevas en un directorio temporal, sin actualizar las del anfitrión.
+        #[arg(long)]
+        sincronizar: bool,
         #[arg(required=true,value_parser=validar)]
         paquetes: Vec<String>,
     },
@@ -282,9 +285,23 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Accion::Comprobar { paquetes } => {
+        Accion::Comprobar {
+            paquetes,
+            sincronizar,
+        } => {
+            let temporal = sincronizar.then(tempfile::tempdir).transpose()?;
+            let base = temporal
+                .as_ref()
+                .map(|dir| dir.path().to_str().context("Ruta temporal inválida"))
+                .transpose()?;
+            if let Some(ruta) = base {
+                Sistema.ejecutar(comandos::Orden::nueva(
+                    "pacman",
+                    &["-Sy", "--dbpath", ruta, "--logfile", "/dev/null"],
+                ))?;
+            }
             for id in paquetes {
-                if !libres::repo(&mut Sistema, &id) {
+                if !libres::repo(&mut Sistema, &id, base) {
                     bail!("Licencia libre no comprobada: {id}");
                 }
             }
