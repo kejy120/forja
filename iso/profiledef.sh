@@ -12,6 +12,12 @@ bootmodes=('bios.syslinux.mbr' 'bios.syslinux.eltorito'
            'uefi-x64.systemd-boot.esp' 'uefi-x64.systemd-boot.eltorito')
 arch='x86_64'
 file_permissions=(
+    ['/usr/local/bin/forja-android']='0:0:0755'
+    ['/usr/local/bin/forja-app']='0:0:0755'
+    ['/usr/local/bin/forja-migrar']='0:0:0755'
+    ['/usr/local/bin/forja-red']='0:0:0755'
+    ['/usr/local/bin/forja-texto']='0:0:0755'
+    ['/usr/local/bin/forja-tweaks']='0:0:0755'
     ['/usr/local/bin/forja-tema']='0:0:0755'
     ['/usr/local/bin/forja-motor']='0:0:0755'
     ['/usr/local/bin/forja-perfil']='0:0:0755'
