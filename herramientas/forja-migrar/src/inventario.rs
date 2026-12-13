@@ -136,6 +136,11 @@ pub fn recoger(
             opciones,
         )?;
     }
+    if opciones.solo_archivos {
+        // El formato ya permite restaurar sin ejecutar los gestores del sistema.
+        inventario.solo_config = true;
+        return Ok((inventario, archivos));
+    }
     for (id, base, ruta) in [
         ("tema", &rutas.forja, ".config/forja/tema"),
         ("perfiles", &rutas.forja, "var/lib/forja/perfiles.toml"),

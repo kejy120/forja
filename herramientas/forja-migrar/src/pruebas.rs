@@ -163,6 +163,26 @@ fn configuracion_y_exclusiones() -> Result<()> {
     Ok(())
 }
 #[test]
+fn solo_archivos_conserva_documentos_sin_consultar_gestores() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let antes = raiz(&tmp.path().join("origen"));
+    let despues = raiz(&tmp.path().join("destino"));
+    archivo(&antes.hogar, "Documentos/testigo.txt", "prueba");
+    let copia = tmp.path().join("archivos.tar.zst");
+    let sin_ordenes = |args: &[&str]| panic!("orden inesperada: {args:?}");
+    let opciones = Opciones {
+        solo_archivos: true,
+        ..Default::default()
+    };
+    exportar(&antes, &sin_ordenes, &copia, &opciones, false)?;
+    restaurar::importar(&despues, &sin_ordenes, Some(&copia), false)?;
+    assert_eq!(
+        fs::read_to_string(despues.hogar.join("Documentos/testigo.txt"))?,
+        "prueba"
+    );
+    Ok(())
+}
+#[test]
 fn solo_config_sin_indice_de_paquetes() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let r = raiz(tmp.path());

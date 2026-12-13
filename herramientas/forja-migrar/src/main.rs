@@ -82,6 +82,9 @@ struct Opciones {
     /// Solo ajustes, sin reinstalar paquetes ni habilitar servicios.
     #[arg(long)]
     solo_config: bool,
+    /// Copia archivos de usuario sin consultar paquetes ni activar servicios del sistema.
+    #[arg(long, conflicts_with_all = ["solo_config", "sin_datos"])]
+    solo_archivos: bool,
     /// Glob relativo al hogar, a la raíz o al nombre. Repetible.
     #[arg(long, value_name = "PATRÓN")]
     excluir: Vec<glob::Pattern>,
