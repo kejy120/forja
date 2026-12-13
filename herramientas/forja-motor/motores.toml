@@ -30,7 +30,7 @@ descripcion = "Escritorio GNOME"
 
 [xfce]
 sesion = "startxfce4"
-paquetes = ["xfce4", "xorg-server", "xorg-xinit"]
+paquetes = ["xfce4-session", "xfce4-panel", "xfce4-settings", "xfdesktop", "xfwm4", "thunar", "xorg-server", "xorg-xinit"]
 ram_mb = 430
 descripcion = "Escritorio X11 ligero"
 
@@ -65,7 +65,7 @@ ram_mb = 390
 descripcion = "Escritorio Qt ligero"
 
 [budgie]
-sesion = "budgie-desktop"
+sesion = "startbudgielabwc"
 paquetes = ["budgie-desktop"]
 ram_mb = 650
 descripcion = "Escritorio Wayland con panel tradicional"
@@ -119,7 +119,7 @@ ram_mb = 260
 descripcion = "Gestor X11 configurable con Lua"
 
 [deepin]
-sesion = "startx /usr/bin/startdde"
+sesion = "startx /usr/bin/dde-session"
 paquetes = ["deepin-session", "deepin-shell", "deepin-file-manager", "xorg-server", "xorg-xinit"]
 ram_mb = 1100
 descripcion = "Escritorio Deepin basado en Qt"

@@ -9,7 +9,7 @@ fn anuncia_las_acciones_y_rechaza_opciones_desconocidas() {
     let ayuda = Command::new(BIN).arg("--help").output().unwrap();
     assert!(ayuda.status.success());
     let ayuda = String::from_utf8(ayuda.stdout).unwrap();
-    for accion in ["listar", "instalar", "cambiar"] {
+    for accion in ["listar", "instalar", "usar", "quitar", "cambiar"] {
         assert!(ayuda.contains(accion), "No se anuncia {accion}: {ayuda}");
         let ficha = Command::new(BIN).args([accion, "--help"]).output().unwrap();
         assert!(ficha.status.success(), "{accion}: {:?}", ficha.stderr);
