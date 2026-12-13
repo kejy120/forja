@@ -21,7 +21,9 @@ fn comprobar(e: &[u8]) -> Result<()> {
         bail!("EDID no válido o vacío");
     }
     if e.len() != 128 * (1 + usize::from(e[126]))
-        || e.chunks_exact(128)
+        || e.as_chunks::<128>()
+            .0
+            .iter()
             .any(|b| b.iter().copied().fold(0u8, u8::wrapping_add) != 0)
     {
         bail!("EDID truncado o suma de comprobación incorrecta");
@@ -78,14 +80,18 @@ pub fn leer(e: &[u8]) -> Result<Info> {
         }
     }
     for cta in e
-        .chunks_exact(128)
+        .as_chunks::<128>()
+        .0
+        .iter()
         .skip(1)
         .filter(|b| b[0] == 2 && (4..=126).contains(&b[2]))
     {
         info.modos.extend(
             cta[usize::from(cta[2])..127]
-                .chunks_exact(18)
-                .filter_map(dtd),
+                .as_chunks::<18>()
+                .0
+                .iter()
+                .filter_map(|d| dtd(d)),
         );
     }
     Ok(info)

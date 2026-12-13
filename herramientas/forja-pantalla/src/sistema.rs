@@ -20,7 +20,7 @@ fn lanzar(orden: &[String]) -> Result<String> {
     if !o.status.success() {
         bail!(
             "{} falló: {}",
-            orden.join(" "),
+            orden[0],
             String::from_utf8_lossy(&o.stderr).trim()
         );
     }
@@ -28,6 +28,9 @@ fn lanzar(orden: &[String]) -> Result<String> {
 }
 
 impl modos::Ejecutor for Real {
+    fn verificar(&self) -> bool {
+        !self.simular
+    }
     fn correr(&mut self, orden: &[String]) -> Result<String> {
         if self.simular {
             return Ok(String::new());
@@ -63,7 +66,7 @@ pub fn detectar_backend(env: impl Fn(&str) -> Option<String>) -> Option<Backend>
     } else if env("DISPLAY").is_some() {
         Some(Backend::Xrandr)
     } else {
-        Some(Backend::Kernel)
+        None
     }
 }
 
@@ -169,7 +172,9 @@ fn con_param(linea: &str, con: &str, nuevo: Option<&str>) -> String {
     let mut resultado = partes.join(" ");
     if let Some(modo) = nuevo {
         mapas.push(&propio);
-        resultado.push_str(&format!(" {video}{modo}"));
+        resultado.push(' ');
+        resultado.push_str(&video);
+        resultado.push_str(modo);
     }
     if !mapas.is_empty() {
         resultado.push_str(" drm.edid_firmware=");
@@ -270,16 +275,17 @@ fn respaldar(ruta: &Path, s: &mut impl Write) -> Result<()> {
     let copia = PathBuf::from(nombre);
     no_es_enlace(&copia)?;
     if copia.exists() {
+        anyhow::ensure!(copia.is_file(), "Respaldo no válido: {}", copia.display());
         return Ok(());
     }
-    let mut f = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&copia)
-        .with_context(|| format!("No se puede crear {}", copia.display()))?;
+    let mut f =
+        tempfile::NamedTempFile::new_in(ruta.parent().context("Ruta de cargador inválida")?)?;
     f.write_all(&std::fs::read(ruta)?)?;
-    f.set_permissions(std::fs::metadata(ruta)?.permissions())?;
-    f.sync_all()?;
+    f.as_file()
+        .set_permissions(std::fs::metadata(ruta)?.permissions())?;
+    f.as_file().sync_all()?;
+    f.persist_noclobber(&copia)
+        .with_context(|| format!("No se puede crear {}", copia.display()))?;
     writeln!(s, "Copia de seguridad: {}", copia.display())?;
     Ok(())
 }
@@ -305,16 +311,27 @@ fn ajustar_cmdlines(
     s: &mut impl Write,
 ) -> Result<usize> {
     let mut n = 0;
+    let mut pendientes = Vec::new();
     for (nombre, ruta) in archivos_cmdline(raiz) {
         let texto = std::fs::read_to_string(&ruta)?;
+        if nuevo.is_some() {
+            for linea in texto.lines() {
+                let ajeno = linea.contains(&format!("video={con}:"))
+                    && !linea.contains(&format!("{con}:edid/forja-{con}.bin"));
+                anyhow::ensure!(!ajeno, "{nombre}: ya existe video={con}: ajeno a Forja");
+            }
+        }
         let editado = editar_cmdline(&texto, &nombre, con, nuevo);
         if editado != texto {
             if !simular {
                 respaldar(&ruta, s)?;
             }
-            escribir(&ruta, editado.as_bytes(), simular, s)?;
+            pendientes.push((ruta, editado));
         }
         n += 1;
+    }
+    for (ruta, editado) in pendientes {
+        escribir(&ruta, editado.as_bytes(), simular, s)?;
     }
     Ok(n)
 }

@@ -9,6 +9,7 @@
     clippy::cast_sign_loss
 )]
 
+mod barrido;
 mod cvt;
 mod edid;
 mod enlace;
@@ -77,13 +78,16 @@ enum Orden {
         res: Res,
     },
     /// Prueba un modo y vuelve al anterior si no se confirma a tiempo.
+    #[command(visible_alias = "overclock")]
     Probar {
         salida: String,
         #[command(flatten)]
         res: Res,
-        #[arg(long, default_value_t = 15)]
+        #[arg(long, default_value_t = 15,value_parser=clap::value_parser!(u64).range(1..=60))]
         segundos: u64,
     },
+    /// Sube por pasos, confirma en 15 s y guarda el máximo confirmado.
+    BuscarMaximo(barrido::Barrido),
     /// Guarda un EDID con el modo nuevo en /usr/lib/firmware/edid y lo activa con `drm.edid_firmware`.
     Edid {
         conector: String,
@@ -134,6 +138,17 @@ impl Res {
         Ok(cvt::cvt_rb(self.ancho, self.alto, self.hz))
     }
 }
+fn confirmar(segundos: u64) -> bool {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut l = String::new();
+        if std::io::stdin().read_line(&mut l).is_ok() {
+            let _ = tx.send(l);
+        }
+    });
+    rx.recv_timeout(Duration::from_secs(segundos))
+        .is_ok_and(|l| matches!(l.trim().to_lowercase().as_str(), "s" | "si" | "sí"))
+}
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut s = std::io::stdout().lock();
@@ -164,26 +179,31 @@ fn main() -> Result<()> {
             res,
             segundos,
         } => {
-            let backend = backend.context("No se detecta la sesión gráfica; usa --backend")?;
+            let backend = backend.unwrap_or(Backend::Kernel);
             writeln!(s, "{AVISO}")?;
             let m = res.modo()?;
             enlace::comprobar(&m, cli.enlace.limite(&cli.raiz, &salida, None)?)?;
             if backend == Backend::Kernel {
                 bail!("Sin prueba temporal en consola. Simula primero: forja-pantalla --simular edid {salida} {} {} {}",res.ancho,res.alto,res.hz);
             }
-            let confirmar = move || {
-                let (tx, rx) = mpsc::channel();
-                std::thread::spawn(move || {
-                    let mut l = String::new();
-                    if std::io::stdin().read_line(&mut l).is_ok() {
-                        let _ = tx.send(l);
-                    }
-                });
-                rx.recv_timeout(Duration::from_secs(segundos))
-                    .is_ok_and(|l| matches!(l.trim().to_lowercase().as_str(), "s" | "si" | "sí"))
-            };
-            modos::probar(backend, &salida, &m, &mut ej, confirmar, &mut s, segundos)
+            modos::probar(
+                backend,
+                &salida,
+                &m,
+                &mut ej,
+                || !cli.simular && confirmar(segundos),
+                &mut s,
+                segundos,
+            )
+            .map(|_| ())
         }
+        Orden::BuscarMaximo(plan) => plan.ejecutar(
+            backend.unwrap_or(Backend::Kernel),
+            cli.enlace.limite(&cli.raiz, plan.salida(), None)?,
+            &hogar(None)?,
+            &mut ej,
+            &mut s,
+        ),
         Orden::Edid {
             conector,
             ancho,

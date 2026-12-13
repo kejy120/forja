@@ -6,6 +6,10 @@ use std::io::Write;
 
 /// Ejecuta órdenes externas; las pruebas usan uno falso.
 pub trait Ejecutor {
+    fn verificar(&self) -> bool {
+        false
+    }
+
     /// # Errors
     ///
     /// Si la orden no se puede lanzar o termina con error.
@@ -279,7 +283,7 @@ pub fn probar(
     confirmar: impl FnOnce() -> bool,
     s: &mut impl Write,
     segundos: u64,
-) -> Result<()> {
+) -> Result<bool> {
     let listado = ej.leer(&orden_listar(b))?;
     let antes = modo_actual(b, salida, &listado)
         .with_context(|| format!("No se encuentra el modo actual de {salida}"))?;
@@ -291,30 +295,102 @@ pub fn probar(
         antes.2,
         m.nombre()
     )?;
+    let mut volver = orden_volver(b, salida, &antes);
+    if b == Backend::Xrandr {
+        let mut dentro = false;
+        for l in listado.lines() {
+            if !l.starts_with([' ', '\t']) {
+                dentro = l.split_whitespace().next() == Some(salida);
+            } else if dentro && l.contains('*') {
+                volver[4] = l
+                    .split_whitespace()
+                    .next()
+                    .context("Modo X11 vacío")?
+                    .into();
+                break;
+            }
+        }
+    }
     let mut fallo = None;
-    for o in ordenes_aplicar(b, salida, m) {
-        writeln!(s, "$ {}", o.join(" "))?;
+    let mut aplicar = ordenes_aplicar(b, salida, m);
+    if b == Backend::Hyprland {
+        let j: serde_json::Value = serde_json::from_str(&listado)?;
+        if let Some(o) = j
+            .as_array()
+            .and_then(|v| v.iter().find(|x| x["name"] == salida))
+        {
+            if let (Some(x), Some(y), Some(scale)) =
+                (o["x"].as_i64(), o["y"].as_i64(), o["scale"].as_f64())
+            {
+                for cmd in [&mut volver, &mut aplicar[0]] {
+                    cmd[3] = cmd[3].replace(",auto,auto", &format!(",{x}x{y},{scale}"));
+                }
+            }
+        }
+    }
+    for o in aplicar {
+        if let Err(e) = writeln!(s, "$ {}", mostrar(&o)) {
+            fallo = Some(e.into());
+            break;
+        }
         if let Err(e) = ej.correr(&o) {
             fallo = Some(e);
             break;
         }
     }
+    if fallo.is_none() && ej.verificar() {
+        fallo = comprobar_activo(ej, b, salida, (m.h[0].into(), m.v[0].into(), m.hz)).err();
+    }
     if fallo.is_none() {
-        writeln!(
+        let aviso = writeln!(
             s,
             "¿Se ve bien? Escribe «s» y pulsa Intro en {segundos} s o se restaurará solo."
-        )?;
-        s.flush()?;
-        if confirmar() {
+        )
+        .and_then(|()| s.flush());
+        if let Err(e) = aviso {
+            fallo = Some(e.into());
+        } else if confirmar() {
             writeln!(s, "Modo conservado. Para que sobreviva al reinicio usa `forja-pantalla edid` o la configuración del compositor.")?;
-            return Ok(());
+            return Ok(true);
         }
     }
-    let o = orden_volver(b, salida, &antes);
-    writeln!(s, "Restaurando: $ {}", o.join(" "))?;
-    ej.correr(&o)?;
+    ej.correr(&volver)
+        .context("No se pudo restaurar el modo anterior")?;
+    if ej.verificar() {
+        comprobar_activo(ej, b, salida, (antes.0, antes.1, antes.2.parse()?))
+            .context("El compositor no confirmó la restauración")?;
+    }
+    writeln!(s, "Restaurado: $ {}", mostrar(&volver))?;
     match fallo {
         Some(e) => Err(e.context("El monitor o el compositor rechazó el modo")),
-        None => Ok(()),
+        None => Ok(false),
     }
+}
+
+fn mostrar(orden: &[String]) -> String {
+    if orden.first().is_some_and(|x| x == "python3") {
+        format!("Mutter ApplyMonitorsConfig {}", orden[4..].join(" "))
+    } else {
+        orden.join(" ")
+    }
+}
+
+fn comprobar_activo(
+    ej: &mut impl Ejecutor,
+    b: Backend,
+    salida: &str,
+    (ancho, alto, frecuencia): (u32, u32, f64),
+) -> Result<()> {
+    for _ in 0..5 {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        let listado = ej.leer(&orden_listar(b))?;
+        if let Some((w, h, hz)) = modo_actual(b, salida, &listado) {
+            if w == ancho && h == alto && (hz.parse::<f64>()? - frecuencia).abs() < 0.5 {
+                return Ok(());
+            }
+        }
+    }
+    anyhow::bail!(
+        "El compositor no activó el modo solicitado. Para modos no anunciados usa edid --simular"
+    )
 }

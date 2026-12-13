@@ -19,7 +19,13 @@ pub struct Enlace {
 // CTA: HDMI VSDB y HDMI Forum VSDB expresan el máximo en unidades de 5 MHz.
 fn tmds(base: &[u8]) -> Option<u32> {
     let mut max = None;
-    for ext in base.chunks_exact(128).skip(1).filter(|e| e[0] == 2) {
+    for ext in base
+        .as_chunks::<128>()
+        .0
+        .iter()
+        .skip(1)
+        .filter(|e| e[0] == 2)
+    {
         let mut bloques = ext.get(4..usize::from(ext[2]).min(127)).unwrap_or_default();
         while let Some((&tag, resto)) = bloques.split_first() {
             let n = usize::from(tag & 31);

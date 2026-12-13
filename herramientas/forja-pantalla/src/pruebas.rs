@@ -304,3 +304,80 @@ fn edid_respalda_el_cargador_y_no_sigue_enlaces() {
     assert!(e.to_string().contains("enlace simbólico"), "{e}");
     assert_eq!(fs::read_to_string(&victima).unwrap(), "intacto");
 }
+
+#[test]
+fn sesiones_y_modos() {
+    for (nombre, b, texto) in [
+        (
+            "Hyprland",
+            Backend::Hyprland,
+            r#"[{"name":"DP-1","width":1920,"height":1080,"refreshRate":60}]"#,
+        ),
+        (
+            "niri",
+            Backend::Niri,
+            r#"{"DP-1":{"current_mode":0,"modes":[{"width":1920,"height":1080,"refresh_rate":60000}]}}"#,
+        ),
+        ("GNOME", Backend::Gnome, r#"{"DP-1":["id",1920,1080,60]}"#),
+        (
+            "COSMIC",
+            Backend::Cosmic,
+            "DP-1 (enabled)\n    1920x1080 @ 60 Hz (current)",
+        ),
+    ] {
+        let detectado = sistema::detectar_backend(|k| match k {
+            "WAYLAND_DISPLAY" => Some("wayland-1".into()),
+            "XDG_CURRENT_DESKTOP" => Some(nombre.into()),
+            _ => None,
+        });
+        assert_eq!(detectado, Some(b));
+        assert_eq!(
+            modos::modo_actual(b, "DP-1", texto),
+            Some((1920, 1080, "60".into()))
+        );
+        let mut ej = Falso {
+            listado: texto.into(),
+            hechas: vec![],
+            falla: false,
+        };
+        assert!(!modos::probar(
+            b,
+            "DP-1",
+            &cvt::cvt_rb(1920, 1080, 75.),
+            &mut ej,
+            || false,
+            &mut Vec::new(),
+            15
+        )
+        .unwrap());
+        assert_eq!(ej.hechas.len(), 2);
+        assert!(ej.hechas[1].contains("60"));
+    }
+}
+
+#[test]
+fn dos_conectores_no_se_pisan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let raiz = tmp.path();
+    let base = raiz.join("base");
+    fs::write(&base, edid_base()).unwrap();
+    fs::create_dir_all(raiz.join("etc/kernel")).unwrap();
+    let ruta = raiz.join("etc/kernel/cmdline");
+    fs::write(&ruta, "quiet drm.edid_firmware=DP-3:edid/otro.bin\n").unwrap();
+    for con in ["DP-1", "eDP-1"] {
+        sistema::instalar_edid(
+            raiz,
+            con,
+            Some(&base),
+            &cvt::cvt_rb(1920, 1080, 75.),
+            false,
+            &mut Vec::new(),
+        )
+        .unwrap();
+    }
+    sistema::quitar_edid(raiz, "DP-1", false, &mut Vec::new()).unwrap();
+    let linea = fs::read_to_string(ruta).unwrap();
+    assert!(linea.contains("video=eDP-1:1920x1080@75"));
+    assert!(linea.contains("DP-3:edid/otro.bin,eDP-1:edid/forja-eDP-1.bin"));
+    assert!(!linea.contains("video=DP-1:"));
+}
