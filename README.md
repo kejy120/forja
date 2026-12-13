@@ -23,6 +23,14 @@ Empieza con `work/` vacío para evitar resultados de compilaciones anteriores.
 El medidor falla si falta la ISO o supera 1 GiB. Deja una sola ISO en `out/`
 para arrancar QEMU con 1 GiB de RAM y sin red.
 
+Alternativa sin sudo: `./construir.sh --sin-root` requiere Podman rootless
+local con UID/GID subordinados y los compiladores del proyecto. Descarga
+Arch e instala `archiso` en un contenedor desechable con `--privileged`
+dentro del espacio de usuarios. Solo comparte el perfil de lectura y
+`out-rootless/` de escritura. No reutiliza `work/` ni sobrescribe `out/`.
+Prueba con `./pruebas/vm-e2e.sh --iso out-rootless/forja-*.iso --modo ambos`
+con `JCODE_SCRATCH_DIR` definido y una sola imagen en esa carpeta.
+
 En cada arranque, espera a que la TTY esté en reposo. Ejecuta `free -m`
 (objetivo: menos de 100 en la columna de memoria usada) y `systemd-analyze`.
 Apaga con `poweroff` antes de probar el otro modo. Omite `--headless` para

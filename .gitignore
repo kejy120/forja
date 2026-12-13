@@ -1,5 +1,6 @@
 /work/
 /out/
+/out-rootless/
 /iso/airootfs/usr/local/bin/forja-tema
 /iso/airootfs/usr/local/bin/forja-motor
 /iso/airootfs/usr/local/bin/forja-perfil
