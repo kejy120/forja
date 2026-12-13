@@ -166,3 +166,18 @@ fn rechaza_destino_enlazado_y_respalda_pacman_conf() {
         .collect();
     assert!(restos.is_empty(), "temporales sin limpiar");
 }
+
+#[test]
+fn arm_no_hereda_paquetes_x86() {
+    let mut h = hw("01:00.0 0300: 10de:2484\n");
+    h.cpu = detectar::Fabricante::Intel;
+    for (dt, mesa) in [
+        (b"qcom,sm8250".as_slice(), "mesa"),
+        (b"board\0apple,t8103", "mesa-asahi"),
+    ] {
+        let p = plan::para_arquitectura(&h, "aarch64", dt);
+        assert_eq!(p.paquetes, [mesa, "vulkan-icd-loader"]);
+        assert!(!p.multilib && p.archivos.is_empty());
+    }
+    assert!(plan::para_arquitectura(&h, "x86_64", b"").multilib);
+}

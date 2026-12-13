@@ -36,6 +36,33 @@ fn sumar(v: &mut Vec<String>, xs: &[&str]) {
 }
 
 #[must_use]
+pub fn para_arquitectura(hw: &Hardware, arch: &str, compatible: &[u8]) -> Plan {
+    if arch == "x86_64" {
+        return calcular(hw);
+    }
+    let apple = compatible
+        .split(|b| *b == 0)
+        .any(|s| s.starts_with(b"apple,"));
+    let mut plan = Plan::default();
+    sumar(
+        &mut plan.paquetes,
+        &[
+            if apple { "mesa-asahi" } else { "mesa" },
+            "vulkan-icd-loader",
+        ],
+    );
+    plan.avisos.push(
+        if apple {
+            "Asahi requiere el repositorio asahi-alarm"
+        } else {
+            "Mesa selecciona Panfrost o Freedreno según la GPU y el kernel"
+        }
+        .into(),
+    );
+    plan
+}
+
+#[must_use]
 pub fn calcular(hw: &Hardware) -> Plan {
     let mut p = Plan::default();
     let mut pk = Vec::new();

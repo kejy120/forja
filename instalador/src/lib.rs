@@ -398,7 +398,12 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         "xfs" => ("-f", "xfsprogs"),
         _ => ("-f", "btrfs-progs"),
     };
+    let arm = cfg!(target_arch = "aarch64");
+    if arm && (!efi || c.bootloader != "systemd-boot" || c.kernel != "linux") {
+        return Err("ARM genérico requiere UEFI, systemd-boot y kernel linux");
+    }
     let k = match c.kernel.as_str() {
+        _ if arm => "linux-aarch64",
         "lts" => "linux-lts",
         "zen" => "linux-zen",
         x => x,
@@ -502,6 +507,15 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     }
     let mut vistos = std::collections::HashSet::new();
     pkgs.retain(|p| vistos.insert(*p));
+    if arm
+        && pkgs.iter().any(|p| {
+            p.starts_with("lib32-")
+                || p.starts_with("nvidia")
+                || matches!(*p, "steam" | "intel-ucode" | "amd-ucode")
+        })
+    {
+        return Err("Selección con paquetes exclusivos de x86_64");
+    }
     if pkgs.contains(&"steam") {
         p.push("pacman_config=$(mktemp)\ntrap 'rm -f -- \"$pacman_config\"' EXIT\ncat /etc/pacman.conf > \"$pacman_config\"\nif ! pacman-conf --repo-list | grep -Fxq multilib; then printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> \"$pacman_config\"; fi".into());
         p.push(format!(
@@ -570,7 +584,12 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     match c.bootloader.as_str() {
         "systemd-boot" => {
             p.push("arch-chroot /mnt bootctl --esp-path=/boot --no-variables install".into());
-            p.push(format!("cat > /mnt/boot/loader/entries/forja.conf <<EOF\ntitle Forja\nlinux /vmlinuz-{k}\ninitrd /initramfs-{k}.img\noptions $opts\nEOF"));
+            let kernel = if arm {
+                "Image".to_owned()
+            } else {
+                format!("vmlinuz-{k}")
+            };
+            p.push(format!("cat > /mnt/boot/loader/entries/forja.conf <<EOF\ntitle Forja\nlinux /{kernel}\ninitrd /initramfs-{k}.img\noptions $opts\nEOF"));
         }
         "grub" => {
             p.push(if efi{"arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot --removable".into()}else{format!("arch-chroot /mnt grub-install --target=i386-pc {d}")});

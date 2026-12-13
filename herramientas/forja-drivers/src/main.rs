@@ -46,7 +46,9 @@ fn main() -> Result<()> {
         .transpose()
         .context("No se puede leer la salida de lspci")?;
     let hw = detectar::hardware(&cli.raiz, lspci.as_deref());
-    let plan = plan::calcular(&hw);
+    let compatible =
+        std::fs::read(cli.raiz.join("proc/device-tree/compatible")).unwrap_or_default();
+    let plan = plan::para_arquitectura(&hw, std::env::consts::ARCH, &compatible);
     let mut salida = std::io::stdout().lock();
     match cli.orden {
         Orden::Detectar { json } => {
