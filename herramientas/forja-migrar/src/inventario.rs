@@ -246,7 +246,8 @@ pub fn recoger(
         }
     }
     ensure!(
-        !inventario.origen.is_empty()
+        opciones.solo_config
+            || !inventario.origen.is_empty()
             || !inventario.flatpak.is_empty()
             || !inventario.apps.is_empty()
             || !inventario.cajas.is_empty(),

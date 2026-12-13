@@ -163,6 +163,23 @@ fn configuracion_y_exclusiones() -> Result<()> {
     Ok(())
 }
 #[test]
+fn solo_config_sin_indice_de_paquetes() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let r = raiz(tmp.path());
+    archivo(&r.hogar, ".bashrc", "archivo ficticio");
+    let sin_indices = |_: &[&str]| anyhow::bail!("índice de paquetes no disponible");
+    let opciones = Opciones {
+        solo_config: true,
+        ..Default::default()
+    };
+    let (inventario, archivos) = inventario::recoger(&r, &sin_indices, &opciones)?;
+    assert!(inventario.solo_config);
+    assert!(inventario.arch.is_empty());
+    assert!(archivos.contains_key(Path::new("home/ana/.bashrc")));
+    assert!(inventario::recoger(&r, &sin_indices, &Opciones::default()).is_err());
+    Ok(())
+}
+#[test]
 fn traducciones() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let r = raiz(tmp.path());
