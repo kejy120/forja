@@ -12,7 +12,9 @@ fn comando(m: &str, a: &str) -> Result<String> {
         ("hyprland" | "sway", "vista-general") => return Ok("rofi -show window".into()),
         ("hyprland", "mostrar-escritorio") => return Ok("hyprctl dispatch workspace empty".into()),
         ("sway", "mostrar-escritorio") => return Ok("swaymsg workspace Forja-Escritorio".into()),
-        ("niri", "mostrar-escritorio") => return Ok("niri msg action focus-workspace-down".into()),
+        ("niri", "mostrar-escritorio") => {
+            return Ok("niri msg action focus-workspace Forja-Escritorio".into())
+        }
         ("hyprland", "siguiente") => return Ok("hyprctl dispatch workspace +1".into()),
         ("hyprland", "anterior") => return Ok("hyprctl dispatch workspace -1".into()),
         ("sway", "siguiente") => return Ok("swaymsg workspace next".into()),
@@ -172,7 +174,11 @@ pub fn generar(c: &Config) -> Result<Plan> {
                     plan.insert("cosmic/com.system76.CosmicComp/v1/input_touchpad", input);
                 }
                 "niri" => {
-                    plan.insert("niri/forja-gestos.kdl", input);
+                    let mut datos = input;
+                    if c.gestos.values().any(|a| a == "mostrar-escritorio") {
+                        datos.push_str("workspace \"Forja-Escritorio\"\n");
+                    }
+                    plan.insert("niri/forja-gestos.kdl", datos);
                     plan.insert("niri/config.kdl", "include \"forja-gestos.kdl\"\n".into());
                 }
                 "gnome" => {

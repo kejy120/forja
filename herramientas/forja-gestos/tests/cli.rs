@@ -126,3 +126,21 @@ fn perfiles_y_conflicto() {
     ejecutar(d, &["desactivar"], false);
     assert_eq!(fs::read_to_string(&r).unwrap(), "edición manual");
 }
+
+#[test]
+fn cambio_motor_y_autoinicio() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    ejecutar(d, &["activar"], true);
+    let inicio = d.join("autostart/forja-gestos.desktop");
+    assert!(fs::read_to_string(&inicio)
+        .unwrap()
+        .contains("Exec=forja-gestos activar"));
+    ejecutar(d, &["activar", "--motor", "sway"], true);
+    assert!(!inicio.exists());
+    ejecutar(d, &["activar", "--motor", "plasma"], true);
+    assert!(!d.join("sway/config").exists());
+    assert!(d.join("kcminputrc").exists());
+    ejecutar(d, &["desactivar"], true);
+    assert!(!d.join("kcminputrc").exists());
+}

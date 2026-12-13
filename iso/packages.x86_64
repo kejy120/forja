@@ -30,3 +30,12 @@ gutenprint
 foomatic-db
 hplip
 system-config-printer
+libinput
+xf86-input-libinput
+xorg-xinput
+touchegg
+xdotool
+ydotool
+wireplumber
+brightnessctl
+rofi

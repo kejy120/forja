@@ -18,6 +18,7 @@ file_permissions=(
     ['/usr/local/bin/forja-red']='0:0:0755'
     ['/usr/local/bin/forja-texto']='0:0:0755'
     ['/usr/local/bin/forja-tweaks']='0:0:0755'
+    ['/usr/local/bin/forja-gestos']='0:0:0755'
     ['/usr/local/bin/forja-drivers']='0:0:0755'
     ['/usr/local/bin/forja-pantalla']='0:0:0755'
     ['/usr/local/bin/forja-enlace']='0:0:0755'

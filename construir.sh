@@ -12,7 +12,7 @@ preparar() {
     cargo build --release --locked --manifest-path herramientas/Cargo.toml --target-dir herramientas/target
     cargo build --release --locked --manifest-path instalador/Cargo.toml --target-dir instalador/target --features gui
     cargo build --release --locked --manifest-path oficina/Cargo.toml --target-dir oficina/target
-    install -Dm755 -t "$bin" herramientas/target/release/forja-{tema,motor,perfil,red,app,migrar,tweaks,android,enlace,compat,widgets,drivers,pantalla} \
+    install -Dm755 -t "$bin" herramientas/target/release/forja-{tema,motor,perfil,red,app,migrar,tweaks,android,enlace,compat,widgets,drivers,pantalla,gestos} \
         instalador/target/release/forja-install{,-gui} oficina/target/release/forja-{calc,texto}
     install -Dm644 herramientas/forja-motor/motores.toml "$datos/motores.toml"
     cp -R temas perfiles "$datos/"
