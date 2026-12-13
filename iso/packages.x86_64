@@ -1,5 +1,7 @@
+arch-install-scripts
 base
 distrobox
+dosfstools
 linux
 linux-firmware-amdgpu
 linux-firmware-intel
@@ -10,7 +12,9 @@ nano
 networkmanager
 ntfs-3g
 ntfsprogs
+openssh
 podman
 sudo
 syslinux
 systemd
+zstd
