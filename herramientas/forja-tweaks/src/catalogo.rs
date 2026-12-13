@@ -72,6 +72,13 @@ pub const REGLAS_NFT: &str = r#"table inet forja_tweaks {
 "#;
 
 pub const CATALOGO: &[Ajuste] = &[
+    ajuste!("memoria-baja", "Zram zstd, journal volátil y protección de sesiones ante presión de memoria", [
+        ("etc/systemd/zram-generator.conf.d/80-forja-memoria-baja.conf", Texto("[zram0]\nzram-size = min(ram / 2, 4096)\ncompression-algorithm = zstd\nswap-priority = 100\n")),
+        ("etc/sysctl.d/80-forja-memoria-baja.conf", Texto("vm.swappiness = 100\nvm.vfs_cache_pressure = 125\n")),
+        ("etc/systemd/journald.conf.d/80-forja-memoria-baja.conf", Texto("[Journal]\nStorage=volatile\nRuntimeMaxUse=16M\nSystemMaxUse=32M\n")),
+        ("etc/systemd/system/user@.service.d/80-forja-memoria-baja.conf", Texto("[Service]\nManagedOOMMemoryPressure=kill\nManagedOOMMemoryPressureLimit=80%\n")),
+        unidad!("multi-user.target", "systemd-oomd.service"),
+    ]),
     ajuste!("zram", "Swap comprimido: mitad de la RAM, máximo 4 GiB (zram-generator)", [
         ("etc/systemd/zram-generator.conf.d/90-forja.conf", Texto("[zram0]\nzram-size = min(ram / 2, 4096)\nswap-priority = 100\n")),
     ]),

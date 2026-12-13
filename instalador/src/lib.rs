@@ -360,6 +360,13 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if c.prepara_android() {
         pkgs.push("waydroid");
     }
+    if c
+        .tweaks
+        .iter()
+        .any(|id| matches!(id.as_str(), "memoria-baja" | "zram"))
+    {
+        pkgs.push("zram-generator");
+    }
     let excluidos: std::collections::HashSet<_> =
         c.paquetes_excluir.iter().map(String::as_str).collect();
     pkgs.extend(
@@ -601,7 +608,12 @@ mod tests {
     #[test]
     fn migracion_y_ajustes_son_optativos_y_se_ejecutan_en_destino() {
         let mut c = ejemplo();
+        let inicial = plan(&c).unwrap().join("\n");
+        assert!(inicial.contains("forja-tweaks aplicar memoria-baja --raiz /mnt"));
+        assert!(inicial.contains("zram-generator"));
+        c.tweaks.clear();
         let limpio = plan(&c).unwrap().join("\n");
+        assert!(!limpio.contains("zram-generator"));
         assert!(!limpio.contains("forja-migrar") && !limpio.contains("forja-tweaks"));
         c.migrar_desde = "/run/media/copia de O'Neil $(id).tar.zst".into();
         c.tweaks = vec!["fstrim".into(), "journald".into()];

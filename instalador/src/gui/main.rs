@@ -73,13 +73,13 @@ enum Mensaje {
 impl App {
     fn nueva(guia: Guia, sistemas: Result<Vec<mismo_pc::Detectado>, String>) -> Self {
         Self {
+            tweaks: guia.config.tweaks.join(", "),
             guia,
             aviso: String::new(),
             bloqueado: false,
             apps: String::new(),
             paquetes_extra: "nano".into(),
             paquetes_excluir: String::new(),
-            tweaks: String::new(),
             sistemas,
         }
     }

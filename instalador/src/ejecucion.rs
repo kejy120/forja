@@ -341,7 +341,7 @@ mod pruebas {
             .iter()
             .position(|linea| linea.starts_with("sgdisk --zap-all"))
             .unwrap();
-        let guion = format!("forja-app() {{ :; }}\nforja-migrar() {{ [[ $1 == verificar && $2 == /copia-correcta ]]; }}\nsgdisk() {{ printf 'borrado simulado'; }}\n{}", plan[..=fin].join("\n"));
+        let guion = format!("forja-tweaks() {{ :; }}\nforja-app() {{ :; }}\nforja-migrar() {{ [[ $1 == verificar && $2 == /copia-correcta ]]; }}\nsgdisk() {{ printf 'borrado simulado'; }}\n{}", plan[..=fin].join("\n"));
         for (ruta, esperado) in [
             ("", false),
             ("/copia-danada", false),

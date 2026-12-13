@@ -61,7 +61,7 @@ fn todos_los_presets_tienen_rutas_exclusivas_y_se_pueden_revertir() -> Result<()
             }
         }
     }
-    assert_eq!(ids.len(), 21);
+    assert_eq!(ids.len(), 22);
     Ok(())
 }
 
