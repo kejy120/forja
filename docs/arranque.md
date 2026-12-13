@@ -28,4 +28,29 @@ Objetivo orientativo en SSD: `systemd-analyze` por debajo de 8 s hasta `graphica
 ## Binarios
 
 Perfil `release` en los tres workspaces: `lto = "thin"`, `codegen-units = 1`, `strip = true`,
-`panic = "abort"`. Tamaños medidos antes y después en la sección siguiente.
+`panic = "abort"`. Medido abajo.
+
+## Tamaños medidos (MiB, release)
+
+| Binario | Antes | Después |
+| --- | --- | --- |
+| forja-android | 2.01 | 1.14 |
+| forja-app | 2.02 | 1.12 |
+| forja-compat | 1.18 | 0.71 |
+| forja-drivers | 1.36 | 0.80 |
+| forja-enlace | 1.21 | 0.72 |
+| forja-migrar | 2.62 | 1.50 |
+| forja-motor | 1.90 | 1.10 |
+| forja-pantalla | 1.64 | 0.98 |
+| forja-perfil | 1.86 | 1.01 |
+| forja-red | 0.63 | 0.45 |
+| forja-tema | 1.63 | 0.93 |
+| forja-tweaks | 1.96 | 1.06 |
+| forja-widgets | 1.93 | 1.09 |
+| forja-install | 2.66 | 1.57 |
+| forja-install-gui | 12.78 | 7.51 |
+| forja-calc | 3.72 | 2.54 |
+| forja-texto | 1.38 | 1.02 |
+| **Total** | 42.48 | 25.23 |
+
+Un 41 % menos en total. Un pánico ahora aborta el proceso sin desenrollar (ningún código usa `catch_unwind`).

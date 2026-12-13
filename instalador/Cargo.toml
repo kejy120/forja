@@ -24,3 +24,9 @@ gui = ["dep:iced"]
 name = "forja-install-gui"
 path = "src/gui/main.rs"
 required-features = ["gui"]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
