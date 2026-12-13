@@ -22,6 +22,11 @@
 - `forja-compat`: ejecuta binarios de otras arquitecturas, Windows (VM WinApps), APK y .deb/.rpm sin Wine, y busca equivalentes nativos.
 - Calidad de esas cinco herramientas: 100/100 en seguridad, funcionalidad y estilo (`pruebas/calidad.md`, 2026-12-13).
 
+- ISO rootless (`./construir.sh --sin-root`, Podman privilegiado con userns) y E2E QEMU completo UEFI y BIOS: instalación, rescate, Ubuntu, NTFS, archivo, envío, red, tweaks, apps y motor OK. Sway instalado ≈325 MB. Seis sesiones ligeras arrancan. Detalle en `pruebas/informe-ram.md`.
+
+## Pendiente
+- RAM del live ≈300 MiB frente al objetivo de 100 MiB (prueba `arranque` falla). Requiere recortar servicios del live.
+
 ## En curso (workers)
 - **forja-android** (cricket, sol): Waydroid, contrato `forja-android preparar [--google-play|--gapps]`, no interactivo e idempotente (lo llama `forja-android-inicial.service` en el primer arranque). Traducción ARM: libhoudini en Intel, libndk en AMD. `instalar <apk|xapk|apks>` crea un .desktop con icono, asociación MIME para doble clic, cage como respaldo en X11.
 - **forja-migrar rescate en el mismo PC** (dove, astra), contrato:

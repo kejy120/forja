@@ -1,5 +1,18 @@
 # Línea base de RAM en VM
 
+## ISO rootless final (2026-12-13)
+
+ISO `out-rootless/final/forja-2026.12.13-x86_64.iso`, 1 006 972 928 bytes, SHA-256 `83016f3d025e097e6474764e38850864babddcbbfcc0c390611f202b98698075`, construida con `./construir.sh --sin-root`. Matriz `vm-e2e.sh --modo ambos --cache --sesiones`: todo OK salvo `arranque` (objetivo live <100 MiB).
+
+| Estado (`MemTotal - MemAvailable`) | UEFI | BIOS |
+| --- | ---: | ---: |
+| Live | 308 312 KiB | 310 636 KiB |
+| Instalado, Sway (máximo de 3 muestras a 60/90/120 s) | 316 776 KiB (324,38 MB) | 301 416 KiB (308,65 MB) |
+
+Objetivo instalado con Sway ≤500 MB: **cumple**. Sesiones sway, niri, i3, labwc, openbox y xfce arrancan (proceso y socket) en ambos firmwares. Live: **no cumple** 100 MiB, el consumo base de systemd, NetworkManager y caché de squashfs lo impide sin rediseñar el live.
+
+## Línea base anterior
+
 Fecha: 2026-12-13 UTC. ISO `out/forja-2026.12.13-x86_64.iso` original, 771 043 328 bytes (735,32 MiB). QEMU/KVM en Distrobox rootless `forja-qemu`, máquina `q35`, dos vCPU, 2048 MiB configurados. La muestra se tomó 30 segundos después de iniciar el escenario live, sin sesión gráfica ni NIC. `free -m` expresa MiB y `ps` expresa RSS en KiB. RSS de procesos distintos puede compartir páginas, por lo que no debe sumarse para estimar la RAM usada.
 
 SHA-256 de la ISO: `a00ddd1bccba1170b09980249ab08d415a18b221adf5822275e8acd5bddedc56`.
