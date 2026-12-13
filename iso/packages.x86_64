@@ -41,3 +41,10 @@ ydotool
 wireplumber
 brightnessctl
 rofi
+cage
+mesa
+libxkbcommon
+wayland
+xkeyboard-config
+ttf-dejavu
+seatd

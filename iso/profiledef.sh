@@ -30,6 +30,8 @@ file_permissions=(
     ['/usr/local/bin/forja-install']='0:0:0755'
     ['/usr/local/bin/forja-install-gui']='0:0:0755'
     ['/usr/local/bin/forja-calc']='0:0:0755'
+    ['/usr/local/bin/forja-live-inicio']='0:0:0755'
+    ['/root']='0:0:0750'
 )
 pacman_conf='pacman.conf'
 airootfs_image_type='squashfs'
