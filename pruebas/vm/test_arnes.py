@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ejecutar import esperar, vm
+from ejecutar import esperar, esperar_login, vm
 
 
 class Consola(unittest.TestCase):
@@ -47,6 +47,24 @@ print('FIN:' + ('0' if respuesta == '/dev/vda' else '1'), flush=True)
               vm([sys.executable, '-c', 'raise SystemExit(3)'], self.registro) as (proc, log)):
             esperar(proc, log, re.compile(b'FIN:0'), 2)
         self.assertEqual(proc.wait(), 3)
+
+    def test_firstboot_no_cuenta_como_arranque_sin_intervencion(self):
+        programa = 'print("Please configure the system!", flush=True); input()'
+        with (self.assertRaisesRegex(RuntimeError, 'systemd-firstboot bloquea'),
+              vm([sys.executable, '-c', programa], self.registro) as (proc, log)):
+            esperar_login(proc, log, False, plazo=2)
+
+    def test_diagnostico_solo_responde_al_prompt_reconocido(self):
+        programa = '''
+import sys
+print('Forja Live (x86_64)', flush=True)
+print('Please enter the new timezone name or number ("list" to list options, empty to skip): ', flush=True)
+if sys.stdin.buffer.read(1) == b'\\r':
+    print('[root@forja ~]# ', flush=True)
+'''
+        with vm([sys.executable, '-c', programa], self.registro) as (proc, log):
+            esperar_login(proc, log, True, plazo=2)
+        self.assertIn(b'[root@forja ~]# ', self.registro.read_bytes())
 
     def test_preflight_sin_scratch(self):
         env = os.environ.copy()

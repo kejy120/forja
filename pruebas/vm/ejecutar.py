@@ -38,7 +38,7 @@ def qemu_ruta(ruta):
 
 @contextlib.contextmanager
 def vm(args, consola):
-    with consola.open('wb') as registro:
+    with consola.open('wb', buffering=0) as registro:
         proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, start_new_session=True, bufsize=0)
         try:
@@ -84,6 +84,19 @@ def esperar(proc, registro, patron, segundos, comando=None, respuestas=()):
         raise RuntimeError(f'Tiempo agotado tras {segundos} s esperando la consola')
 
 
+def esperar_login(proc, registro, omitir_firstboot, plazo=180):
+    login = rb'login: root \(automatic login\)|root@forja[^\r\n]*# '
+    firstboot = rb'Please configure the system!'
+    if not omitir_firstboot:
+        res = esperar(proc, registro, re.compile(login + rb'|(' + firstboot + rb')'), plazo)
+        if res[1]:
+            raise RuntimeError('systemd-firstboot bloquea el arranque live sin intervención')
+        return
+    respuestas = ((re.compile(rb'Please enter the new (?:timezone|keymap).*?empty to skip[^\r\n]*:'), b'\r'),
+                  (re.compile(rb'Please enter the new root password[^\r\n]*:'), b'\r'))
+    esperar(proc, registro, re.compile(login), plazo, respuestas=respuestas)
+
+
 def unidad(ruta):
     return ['-drive', f'if=virtio,format=qcow2,file={qemu_ruta(ruta)}']
 
@@ -93,7 +106,8 @@ def disco(ruta, tam):
     return unidad(ruta)
 
 
-def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlace=None, al_terminar=None):
+def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlace=None,
+         al_terminar=None, omitir_firstboot=False):
     carpeta = raiz / f'{modo}-{nombre}'
     carpeta.mkdir()
     args = ['qemu-system-x86_64', '-machine', 'q35,accel=kvm', '-cpu', 'host',
@@ -111,6 +125,11 @@ def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlac
              '-virtfs', f'local,path={qemu_ruta(comun)},mount_tag=forja_pruebas,security_model=none,readonly=on']
     if nombre in ('instalacion', 'ubuntu', 'ntfs'):
         args += disco(carpeta / 'origen.qcow2', '32G' if nombre == 'instalacion' else '6G')
+    if nombre == 'instalacion':
+        usb = carpeta / 'rescate-usb.qcow2'
+        disco(usb, '1G')
+        args += ['-device', 'qemu-xhci', '-drive', f'if=none,id=rescate,format=qcow2,file={qemu_ruta(usb)}',
+                 '-device', 'usb-storage,drive=rescate']
     if nombre in ('ubuntu', 'ntfs'):
         args += disco(carpeta / 'rescate.qcow2', '6G')
     if intercambio:
@@ -128,13 +147,15 @@ def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlac
             args += ['-netdev', red, '-device', f'virtio-net-pci,netdev=nic{i},mac=52:54:00:00:42:{i:02x}']
     token = secrets.token_hex(12)
     salida = carpeta / 'serie.log'
+    primer_arranque = carpeta / 'primer-arranque.log'
     inicio = time.monotonic()
     try:
         with vm(args, salida) as (proc, log):
             # El token no aparece contiguo en el comando, para no aceptar su eco.
             huella = f"'{token[:12]}' '{token[12:]}'"
             saludo = f"test -d /run && printf '\\n%s%s-LIVE\\n' {huella}\r".encode()
-            esperar(proc, log, re.compile(f'{token}-LIVE\\r?\\n'.encode()), 180, saludo)
+            esperar_login(proc, log, omitir_firstboot)
+            esperar(proc, log, re.compile(f'{token}-LIVE\\r?\\n'.encode()), 30, saludo)
             print(f'  consola live disponible en {time.monotonic() - inicio:.2f} s', flush=True)
             orden = (f"mkdir -p /run/forja-e2e && mount -t 9p -o trans=virtio,ro,version=9p2000.L "
                      f"forja_pruebas /run/forja-e2e && bash /run/forja-e2e/invitado.sh {nombre} {modo}; "
@@ -153,15 +174,16 @@ def caso(iso, raiz, modo, nombre, comun, memoria, plazo, intercambio=None, enlac
         if estado == 0 and nombre == 'instalacion':
             inicio = time.monotonic()
             with vm(instalado + ['-boot', 'order=c'] + unidad(carpeta / 'origen.qcow2'),
-                    carpeta / 'primer-arranque.log') as (proc, log):
+                    primer_arranque) as (proc, log):
                 esperar(proc, log, re.compile(rb'FORJA-INSTALADA-MULTIUSER\r?\n'), 180)
             print(f'  primer arranque del disco: {time.monotonic() - inicio:.2f} s', flush=True)
         return estado
     finally:
-        if salida.exists():
-            with salida.open('rb') as log:
-                log.seek(max(0, salida.stat().st_size - 4500))
-                print(log.read().decode(errors='replace'), flush=True)
+        for ruta in (salida, primer_arranque):
+            if ruta.exists():
+                with ruta.open('rb') as log:
+                    log.seek(max(0, ruta.stat().st_size - 4500))
+                    print(log.read().decode(errors='replace'), flush=True)
 
 
 def prueba_datos(raiz):
@@ -187,6 +209,8 @@ def main():
     parser.add_argument('--caso', action='append', choices=CASOS)
     parser.add_argument('--solo-datos', action='store_true', help='Verifica el generador sin QEMU')
     parser.add_argument('--plazo', type=int, default=3600, help='Límite por escenario en segundos')
+    parser.add_argument('--omitir-firstboot', action='store_true',
+                        help='Solo diagnóstico: contesta a los prompts de firstboot en una ISO antigua')
     opts = parser.parse_args()
     raiz = None
     try:
@@ -215,6 +239,7 @@ def main():
             comun = raiz / 'invitado'
             comun.mkdir()
             shutil.copyfile(AQUI / 'invitado.sh', comun / 'invitado.sh')
+            shutil.copyfile(AQUI / 'ram.sh', comun / 'ram.sh')
             shutil.copyfile('instalador/forja.ejemplo.toml', comun / 'forja.toml')
             if set(casos) & {'ubuntu', 'ntfs', 'archivo', 'envio'}:
                 generar(comun / 'ficticios')
@@ -223,12 +248,15 @@ def main():
                                    cwd=comun / 'ficticios', stdout=sumas, check=True)
             fallos = int(iso.stat().st_size > 1024 ** 3)
             print(f'ISO: {iso.stat().st_size} bytes (límite: 1 GiB)', flush=True)
+            if opts.omitir_firstboot:
+                print('Diagnóstico: la consola puede omitir prompts de firstboot.', flush=True)
             for modo in modos:
                 for nombre in casos:
                     print(f'=== {modo}/{nombre} ===', flush=True)
                     try:
                         def vm_caso(nombre_vm, firmware=modo, **extras):
-                            return caso(iso, raiz, firmware, nombre_vm, comun, 2048, opts.plazo, **extras)
+                            return caso(iso, raiz, firmware, nombre_vm, comun, 2048, opts.plazo,
+                                        omitir_firstboot=opts.omitir_firstboot, **extras)
 
                         if nombre == 'archivo':
                             intercambio = raiz / f'archivo-{modo}.qcow2'

@@ -7,52 +7,90 @@ modo=$2
 trabajo=$(mktemp -d /run/forja-vm.XXXXXX)
 bloqueado() { printf 'BLOQUEADO: %s\n' "$*" >&2; exit 77; }
 requiere() {
-    local cmd
-    for cmd; do command -v "$cmd" >/dev/null || bloqueado "Falta $cmd en la ISO"; done
+    local cmd ruta
+    for cmd; do
+        ruta=$(command -v "$cmd") && [[ -x $ruta ]] || bloqueado "Falta $cmd ejecutable en la ISO"
+    done
 }
 medir() {
     if [[ $modo == uefi ]]; then test -d /sys/firmware/efi; else test ! -d /sys/firmware/efi; fi
+    bash "$share/ram.sh" "live/$modo"
     cat /proc/uptime
     awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2}
          END { printf "RAM live: %d KiB (total - disponible)\n", t-a;
                exit !(t > 0 && a > 0 && t-a < 102400) }' /proc/meminfo
 }
 instalar() {
-    local cargador=grub raiz=/dev/vda3
+    local cargador=grub raiz=/dev/vda3 origen=/dev/vda1 usb=/dev/sda uuid
     if [[ $modo == uefi ]]; then
         cargador=systemd-boot
         raiz=/dev/vda2
         requiere mkfs.fat bootctl
     fi
-    requiere pacstrap arch-chroot genfstab mkfs.ext4 lsblk sfdisk nm-online
+    requiere pacstrap arch-chroot genfstab mkfs.ext4 lsblk sfdisk sgdisk partprobe nm-online forja-migrar
     [[ $(lsblk -dnro TYPE /dev/vda) == disk ]]
     nm-online -q -t 45 || bloqueado 'NetworkManager no conectó la NIC de la VM'
+    printf 'label: gpt\n,256M\n' | sfdisk /dev/vda >/dev/null
+    udevadm settle
+    [[ $(lsblk -dnro TYPE,TRAN "$usb") == 'disk usb' ]]
+    mkfs.ext4 -Fq "$origen"
+    mkfs.ext4 -Fq "$usb"
+    uuid=$(blkid -o value -s UUID "$origen")
+    mkdir "$trabajo/anterior" "$trabajo/usb"
+    mount "$origen" "$trabajo/anterior"
+    mkdir -p "$trabajo/anterior/"{etc,var/lib/dpkg,home/forja}
+    printf 'ID=ubuntu\nNAME=Ubuntu\n' > "$trabajo/anterior/etc/os-release"
+    touch "$trabajo/anterior/var/lib/dpkg/status"
+    printf 'archivo ficticio del sistema anterior\n' > "$trabajo/testigo"
+    install -o 1000 -g 1000 -m 600 "$trabajo/testigo" "$trabajo/anterior/home/forja/testigo.txt"
+    chown 1000:1000 "$trabajo/anterior/home/forja"
+    umount "$trabajo/anterior"
+    mount "$usb" "$trabajo/usb"
+    mkdir "$trabajo/usb/copia"
     sed -e "s/^firmware = .*/firmware = \"$modo\"/" \
         -e "s/^bootloader = .*/bootloader = \"$cargador\"/" \
+        -e 's/^tweaks = .*/tweaks = []/' \
         -e 's/^perfiles = .*/perfiles = ["minimalista", "privacidad"]/' \
         "$share/forja.toml" > "$trabajo/forja.toml"
+    if LC_ALL=C forja-install --respuestas "$trabajo/forja.toml" --ejecutar; then
+        echo 'El instalador aceptó borrar un disco ocupado sin rescate' >&2
+        exit 1
+    fi
+    mount -o ro "$origen" "$trabajo/anterior"
+    cmp "$trabajo/testigo" "$trabajo/anterior/home/forja/testigo.txt"
+    umount "$trabajo/anterior"
+    sed -i -e "s|^rescatar_origen = .*|rescatar_origen = \"$origen\"|" \
+        -e "s|^rescatar_destino = .*|rescatar_destino = \"$trabajo/usb/copia\"|" \
+        -e "s|^sistema_previo = .*|sistema_previo = \"$origen\"|" \
+        -e "s|^sistema_uuid = .*|sistema_uuid = \"$uuid\"|" "$trabajo/forja.toml"
     LC_ALL=C forja-install --respuestas "$trabajo/forja.toml" --ejecutar
-    mount -o ro "$raiz" /mnt
+    forja-migrar verificar "$trabajo/usb/copia"
+    cmp "$trabajo/testigo" "$trabajo/usb/copia/home/forja/testigo.txt"
+    umount "$trabajo/usb"
+    mount -t ext4 -o ro "$raiz" /mnt
     test -s /mnt/etc/forja/forja.toml
     test -s /mnt/etc/fstab
+    cmp "$trabajo/testigo" /mnt/home/forja/testigo.txt
     pacman --root /mnt -Q htop tor
     mount -o remount,rw /mnt
-    local boot=/dev/vda2
-    [[ $modo != uefi ]] || boot=/dev/vda1
-    mount "$boot" /mnt/boot
+    local boot=/dev/vda2 boot_fs=ext4
+    if [[ $modo == uefi ]]; then boot=/dev/vda1; boot_fs=vfat; fi
+    mount -t "$boot_fs" "$boot" /mnt/boot
     if [[ $modo == uefi ]]; then
         sed -i '/^options /s/$/ console=ttyS0,115200n8/' /mnt/boot/loader/entries/forja.conf
     else
         sed -i -E '/^[[:space:]]*linux[[:space:]]/s/$/ console=ttyS0,115200n8/' /mnt/boot/grub/grub.cfg
     fi
     mkdir -p /mnt/etc/systemd/system/multi-user.target.wants
-    cat > /mnt/etc/systemd/system/forja-e2e-test.service <<'UNIT'
+    install -Dm755 "$share/ram.sh" /mnt/usr/local/lib/forja-e2e-ram
+    cat > /mnt/etc/systemd/system/forja-e2e-test.service <<UNIT
 [Unit]
 Description=Marca de primer arranque para la prueba en VM
 After=systemd-user-sessions.service
 
 [Service]
 Type=oneshot
+ExecStart=/usr/local/lib/forja-e2e-ram instalado/$modo
 ExecStart=/usr/bin/echo FORJA-INSTALADA-MULTIUSER
 StandardOutput=tty
 TTYPath=/dev/ttyS0
@@ -243,11 +281,11 @@ apps() {
     test ! -e /var/lib/waydroid/waydroid.cfg
 }
 motores() {
-    forja-tema --raiz "$trabajo" aplicar oscuro
-    local motor sesion
+    local motor sesion tema=nord
+    forja-tema --raiz "$trabajo" aplicar "$tema"
     for motor in hyprland plasma hyprland; do
         forja-motor --raiz "$trabajo" cambiar "$motor"
-        [[ $(forja-tema --raiz "$trabajo" actual) == oscuro ]]
+        [[ $(forja-tema --raiz "$trabajo" actual) == "$tema" ]]
         case $motor in hyprland) sesion=Hyprland ;; plasma) sesion=startplasma-wayland ;; esac
         grep -Fq -- "--cmd '$sesion'" "$trabajo/etc/greetd/config.toml"
     done
