@@ -175,7 +175,7 @@ transferir_archivo() {
         export HOME=/run/forja-intercambio/hogar-origen FORJA_HOME=/run/forja-intercambio/hogar-origen
         mkdir "$HOME"
         cp -a "$share/ficticios/." "$HOME/"
-        forja-migrar exportar --solo-config --salida /run/forja-intercambio/copia.tar.zst
+        forja-migrar exportar --salida /run/forja-intercambio/copia.tar.zst
         test -s /run/forja-intercambio/copia.tar.zst
     else
         export HOME=/run/forja-intercambio/hogar-destino FORJA_HOME=/run/forja-intercambio/hogar-destino
@@ -193,6 +193,7 @@ transferir_red() {
     mkfs.ext4 -q /dev/vda
     mount /dev/vda "$base"
     mkdir "$base/hogar" "$base/temporal"
+    systemctl stop NetworkManager.service
     ip link set "$interfaz" up
     if [[ $caso == receptor ]]; then
         requiere sshd ssh-keygen
@@ -233,7 +234,8 @@ Host forja-vm-receptora
     ConnectTimeout 15
 SSH
         cp -a "$share/ficticios/." "$base/hogar/"
-        HOME="$base/hogar" FORJA_HOME="$base/hogar" forja-migrar enviar forja-vm-receptora --solo-config
+        ip -4 route get 192.0.2.2
+        HOME="$base/hogar" FORJA_HOME="$base/hogar" forja-migrar enviar forja-vm-receptora
     fi
 }
 red() {
