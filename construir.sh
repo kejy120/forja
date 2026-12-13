@@ -39,7 +39,7 @@ if (( $# == 1 )) && [[ $1 == --sin-root ]]; then
     fi
     # Mitad de los núcleos y prioridad baja para no saturar el equipo (FORJA_CPUS para cambiarlo).
     cpus=${FORJA_CPUS:-$(( $(nproc) > 1 ? $(nproc) / 2 : 1 ))}
-    nice -n 19 ionice -c 3 podman run --rm -i --privileged --cpus "$cpus" \
+    nice -n 19 ionice -c 3 podman run --rm -i --privileged --cpus "$cpus" -e FORJA_CPUS="$cpus" \
         -v "$PWD/iso:/perfil:ro" -v "$PWD/out-rootless:/salida" \
         -v "$cache:/var/cache/pacman/pkg" \
         docker.io/library/archlinux:latest bash -euo pipefail <<'ARCH'

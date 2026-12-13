@@ -33,4 +33,4 @@ file_permissions=(
 )
 pacman_conf='pacman.conf'
 airootfs_image_type='squashfs'
-airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '1M')
+airootfs_image_tool_options=('-comp' 'zstd' '-Xcompression-level' '19' '-b' '1M' '-processors' "${FORJA_CPUS:-$(nproc)}")
