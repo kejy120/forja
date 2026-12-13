@@ -1,21 +1,125 @@
 [hyprland]
 sesion = "Hyprland"
 paquetes = ["hyprland", "xdg-desktop-portal-hyprland", "kitty", "wofi", "waybar"]
+ram_mb = 350
+descripcion = "Compositor Wayland dinámico"
+
 [sway]
 sesion = "sway"
 paquetes = ["sway", "swaybg", "kitty", "wofi", "waybar"]
+ram_mb = 300
+descripcion = "Compositor Wayland en mosaico"
+
 [niri]
 sesion = "niri-session"
 paquetes = ["niri", "kitty", "wofi", "waybar"]
+ram_mb = 350
+descripcion = "Compositor Wayland con desplazamiento"
+
 [plasma]
 sesion = "startplasma-wayland"
 paquetes = ["plasma-desktop", "plasma-workspace", "konsole"]
+ram_mb = 750
+descripcion = "Escritorio KDE con Wayland"
+
 [gnome]
 sesion = "gnome-session"
 paquetes = ["gnome-shell", "gnome-session", "gnome-control-center"]
+ram_mb = 950
+descripcion = "Escritorio GNOME"
+
 [xfce]
 sesion = "startxfce4"
 paquetes = ["xfce4", "xorg-server", "xorg-xinit"]
+ram_mb = 430
+descripcion = "Escritorio X11 ligero"
+
 [i3]
 sesion = "startx /usr/bin/i3"
 paquetes = ["i3-wm", "i3status", "xorg-server", "xorg-xinit"]
+ram_mb = 230
+descripcion = "Gestor X11 en mosaico"
+
+[cosmic]
+sesion = "start-cosmic"
+paquetes = ["cosmic-session", "cosmic-terminal"]
+ram_mb = 850
+descripcion = "Escritorio Wayland de System76"
+
+[cinnamon]
+sesion = "startx /usr/bin/cinnamon-session"
+paquetes = ["cinnamon", "nemo", "xorg-server", "xorg-xinit"]
+ram_mb = 750
+descripcion = "Escritorio tradicional de Linux Mint"
+
+[mate]
+sesion = "startx /usr/bin/mate-session"
+paquetes = ["mate-session-manager", "mate-panel", "mate-settings-daemon", "marco", "caja", "xorg-server", "xorg-xinit"]
+ram_mb = 450
+descripcion = "Escritorio clásico derivado de GNOME 2"
+
+[lxqt]
+sesion = "startx /usr/bin/startlxqt"
+paquetes = ["lxqt-session", "lxqt-panel", "lxqt-config", "pcmanfm-qt", "lxqt-qtplugin", "openbox", "xorg-server", "xorg-xinit"]
+ram_mb = 390
+descripcion = "Escritorio Qt ligero"
+
+[budgie]
+sesion = "budgie-desktop"
+paquetes = ["budgie-desktop"]
+ram_mb = 650
+descripcion = "Escritorio Wayland con panel tradicional"
+
+[labwc]
+sesion = "labwc"
+paquetes = ["labwc", "bemenu", "foot"]
+ram_mb = 250
+descripcion = "Compositor Wayland de ventanas flotantes"
+
+[river]
+sesion = "river"
+paquetes = ["river-classic", "foot", "bemenu"]
+ram_mb = 260
+descripcion = "Compositor Wayland en mosaico dinámico"
+
+[openbox]
+sesion = "startx /usr/bin/openbox-session"
+paquetes = ["openbox", "xorg-server", "xorg-xinit", "xterm"]
+ram_mb = 210
+descripcion = "Gestor X11 de ventanas flotantes"
+
+[enlightenment]
+sesion = "startx /usr/bin/enlightenment_start"
+paquetes = ["enlightenment", "xorg-server", "xorg-xinit"]
+ram_mb = 420
+descripcion = "Escritorio ligero basado en EFL"
+
+[wayfire]
+sesion = "wayfire"
+paquetes = ["wayfire", "wf-shell", "foot"]
+ram_mb = 360
+descripcion = "Compositor Wayland con efectos 3D"
+
+[qtile]
+sesion = "startx /usr/bin/qtile start"
+paquetes = ["qtile", "xorg-server", "xorg-xinit", "xterm"]
+ram_mb = 290
+descripcion = "Gestor en mosaico configurable con Python"
+
+[bspwm]
+sesion = "startx /usr/bin/bspwm"
+paquetes = ["bspwm", "sxhkd", "xorg-server", "xorg-xinit", "xterm"]
+ram_mb = 230
+descripcion = "Gestor X11 por partición binaria"
+
+[awesome]
+sesion = "startx /usr/bin/awesome"
+paquetes = ["awesome", "xorg-server", "xorg-xinit", "xterm"]
+ram_mb = 260
+descripcion = "Gestor X11 configurable con Lua"
+
+[deepin]
+sesion = "startx /usr/bin/startdde"
+paquetes = ["deepin-session", "deepin-shell", "deepin-file-manager", "xorg-server", "xorg-xinit"]
+ram_mb = 1100
+descripcion = "Escritorio Deepin basado en Qt"
