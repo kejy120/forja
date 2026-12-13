@@ -184,3 +184,32 @@ fn rechaza_directorio_de_configuracion_enlazado() {
     r.run("configurar eth0 wlan0", false);
     assert!(!r.0.join("otro/forja-red/config").exists());
 }
+#[test]
+fn sondear_espera_el_cerrojo_del_temporizador() {
+    let r = Root::new();
+    r.run("configurar --todas", true);
+    let dir = r.0.join("run/forja-red");
+    let lock = fs::File::open(&dir).unwrap();
+    lock.lock().unwrap();
+    let ocupado = Command::new(env!("CARGO_BIN_EXE_forja-red"))
+        .args(["sondear", "--raiz"])
+        .arg(&r.0)
+        .env("PATH", &r.0)
+        .env("FORJA_RED_ESPERA", "1")
+        .output()
+        .unwrap();
+    assert!(!ocupado.status.success());
+    let err = String::from_utf8_lossy(&ocupado.stderr);
+    assert!(err.contains("otra instancia"), "{err}");
+    assert!(!err.contains("would block"), "{err}");
+    let hijo = Command::new(env!("CARGO_BIN_EXE_forja-red"))
+        .args(["sondear", "--raiz"])
+        .arg(&r.0)
+        .env("PATH", &r.0)
+        .env("FORJA_RED_ESPERA", "20")
+        .spawn()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    lock.unlock().unwrap();
+    assert!(hijo.wait_with_output().unwrap().status.success());
+}

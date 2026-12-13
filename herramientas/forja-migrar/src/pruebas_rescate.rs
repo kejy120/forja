@@ -241,8 +241,27 @@ fn no_rescata_archivos_externos_por_enlaces() -> Result<()> {
     let ruta = e.discos["/dev/sda2"].join("etc/locale.gen");
     std::os::unix::fs::symlink(externo, ruta)?;
     let dst = t.path().join("rescate");
-    assert!(rescatar_en(&e, "/dev/sda2", &dst, false).is_err());
+    let i = rescatar_en(&e, "/dev/sda2", &dst, false)?;
     assert!(!dst.join("sistema/locale.gen").exists());
+    assert!(i.omitidos.iter().any(|o| o.contains("etc/locale.gen")));
+    Ok(())
+}
+
+#[test]
+fn enlace_legitimo_en_origen_no_aborta() -> Result<()> {
+    // Ubuntu: /etc/vconsole.conf -> default/keyboard
+    let t = tempfile::tempdir()?;
+    let e = entorno(t.path());
+    let etc = e.discos["/dev/sda2"].join("etc");
+    fs::create_dir_all(etc.join("default"))?;
+    fs::write(etc.join("default/keyboard"), "XKBLAYOUT=es")?;
+    let _ = fs::remove_file(etc.join("vconsole.conf"));
+    std::os::unix::fs::symlink("default/keyboard", etc.join("vconsole.conf"))?;
+    let dst = t.path().join("rescate");
+    let mut i = rescatar_en(&e, "/dev/sda2", &dst, false)?;
+    assert!(!dst.join("sistema/vconsole.conf").exists());
+    assert!(i.omitidos.iter().any(|o| o.contains("vconsole.conf")));
+    verificar(&mut i)?;
     Ok(())
 }
 

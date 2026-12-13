@@ -1032,7 +1032,10 @@ pub fn entradas_verificadas(dir: &Path) -> Result<Vec<Entrada>> {
 }
 fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe) -> Result<()> {
     for (o, d) in rutas_datos(raiz, tipo) {
-        let o = seguro(raiz, o.strip_prefix(raiz)?)?;
+        let Ok(o) = seguro(raiz, o.strip_prefix(raiz)?) else {
+            informe.omitidos.push(format!("Enlace en origen: {}", o.display()));
+            continue;
+        };
         if o.is_dir() {
             let dst = seguro(destino, &d)?;
             ensure!(!dst.exists(), "Destino duplicado {}", d.display());
@@ -1144,7 +1147,13 @@ pub fn rescatar_en(
                 "etc/vconsole.conf",
                 "etc/locale.gen",
             ] {
-                if let Ok(d) = fs::read(seguro(raiz, Path::new(o))?) {
+                let Ok(src) = seguro(raiz, Path::new(o)) else {
+                    // Enlace legítimo del origen (p. ej. Ubuntu
+                    // vconsole.conf -> default/keyboard): no se sigue.
+                    informe.omitidos.push(format!("Enlace en origen: /{o}"));
+                    continue;
+                };
+                if let Ok(d) = fs::read(src) {
                     guardar(&destino, &format!("sistema/{}", &o[4..]), &d, &mut informe)?;
                 }
             }

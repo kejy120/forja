@@ -374,7 +374,7 @@ fn execute() -> Result<()> {
         let dir = h.path("run/forja-red")?;
         fs::create_dir_all(&dir)?;
         let lock = fs::File::open(dir)?;
-        lock.try_lock()?;
+        esperar_cerrojo(&lock)?;
         Some(lock)
     };
     if action == "quitar" {
@@ -417,6 +417,29 @@ fn execute() -> Result<()> {
         }
     }
     Ok(())
+}
+/// Espera el cerrojo (lo puede tener `forja-red.timer`) hasta un límite.
+fn esperar_cerrojo(lock: &fs::File) -> Result<()> {
+    let limite = env::var("FORJA_RED_ESPERA")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30u64);
+    let fin = std::time::Instant::now() + std::time::Duration::from_secs(limite);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(fs::TryLockError::WouldBlock) if std::time::Instant::now() < fin => {
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(fs::TryLockError::WouldBlock) => {
+                return Err(format!(
+                    "otra instancia de forja-red (p. ej. forja-red.timer) sigue en curso tras {limite} s; reintenta en unos segundos"
+                )
+                .into())
+            }
+            Err(fs::TryLockError::Error(e)) => return Err(e.into()),
+        }
+    }
 }
 fn main() {
     if let Err(e) = execute() {
