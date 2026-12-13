@@ -57,12 +57,15 @@ else
     for dir in dev sys proc; do mount --rbind "/$dir" "$r/$dir"; done
     mount -t tmpfs tmpfs "$r/run"
     pacman --config "$work/pacman.conf" --root "$r" --gpgdir /etc/pacman.d/gnupg -Sy --noconfirm "${pkgs[@]}"
-    for dir in run proc sys dev; do umount -R "$r/$dir"; done
 fi
+for dir in dev sys proc; do mountpoint -q "$r/$dir" || mount --rbind "/$dir" "$r/$dir"; done
+mountpoint -q "$r/run" || mount -t tmpfs tmpfs "$r/run"
+if [[ $placa == uefi ]]; then chroot "$r" mkinitcpio -p linux-aarch64 -S autodetect; fi
 install -m644 "$work/pacman.conf" "$r/etc/pacman.conf"
 install -Dm755 -t "$r/usr/local/bin" "$out"/bin/forja-*
 chroot "$r" pacman-key --init
 chroot "$r" pacman-key --populate archlinuxarm
+for dir in run proc sys dev; do umount -R "$r/$dir"; done
 systemctl --root="$r" enable NetworkManager.service
 printf 'forja-arm
 ' > "$r/etc/hostname"
@@ -76,8 +79,8 @@ if [[ $placa == uefi ]]; then
     test -s "$b/Image"
     install -Dm644 "$r/usr/lib/systemd/boot/efi/systemd-bootaa64.efi" "$b/EFI/BOOT/BOOTAA64.EFI"
     mkdir -p "$b/loader/entries"
-    initrd=$(find "$b" -name 'initramfs-*-fallback.img' -printf '%f\n' -quit)
-    [[ -n $initrd ]] || { echo 'Falta initramfs fallback' >&2; exit 1; }
+    initrd=initramfs-linux.img
+    test -s "$b/$initrd"
     cat > "$b/loader/entries/forja.conf" <<ENTRY
 title Forja ARM
 linux /Image

@@ -589,7 +589,8 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
             } else {
                 format!("vmlinuz-{k}")
             };
-            p.push(format!("cat > /mnt/boot/loader/entries/forja.conf <<EOF\ntitle Forja\nlinux /{kernel}\ninitrd /initramfs-{k}.img\noptions $opts\nEOF"));
+            let initrd = if arm { "linux" } else { k };
+            p.push(format!("cat > /mnt/boot/loader/entries/forja.conf <<EOF\ntitle Forja\nlinux /{kernel}\ninitrd /initramfs-{initrd}.img\noptions $opts\nEOF"));
         }
         "grub" => {
             p.push(if efi{"arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot --removable".into()}else{format!("arch-chroot /mnt grub-install --target=i386-pc {d}")});
