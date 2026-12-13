@@ -39,6 +39,7 @@ struct App {
     paquetes_extra: String,
     paquetes_excluir: String,
     tweaks: String,
+    widgets: String,
     sistemas: Result<Vec<mismo_pc::Detectado>, String>,
 }
 
@@ -60,6 +61,9 @@ enum Mensaje {
     MotorExtra(String, bool),
     RedMultiple(bool),
     Drivers(bool),
+    Enlace(&'static str, bool),
+    Compat(bool),
+    Widgets(String),
     Android(bool),
     GooglePlay(bool),
     Telefono(bool),
@@ -77,6 +81,7 @@ impl App {
     fn nueva(guia: Guia, sistemas: Result<Vec<mismo_pc::Detectado>, String>) -> Self {
         Self {
             tweaks: guia.config.tweaks.join(", "),
+            widgets: guia.config.widgets.join(", "),
             guia,
             aviso: String::new(),
             bloqueado: false,
@@ -137,6 +142,17 @@ impl App {
             Mensaje::MotorExtra(id, instalar) => g.marcar_motor(id, instalar),
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
             Mensaje::Drivers(activar) => g.config.drivers = activar,
+            Mensaje::Enlace(id, activar) => {
+                g.config.enlace.retain(|x| x != id);
+                if activar {
+                    g.config.enlace.push(id.into());
+                }
+            }
+            Mensaje::Compat(activar) => g.config.compat_arquitecturas = activar,
+            Mensaje::Widgets(v) => {
+                g.config.widgets = lista(&v);
+                self.widgets = v;
+            }
             Mensaje::Android(activar) => g.config.android = activar,
             Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
             Mensaje::Telefono(activar) => g.config.telefono = activar,
@@ -219,6 +235,9 @@ impl App {
  for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(c.perfiles.contains(k)).label(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count())).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));} cuerpo = cuerpo
  .push(checkbox(c.red_multiple).label("Activar varias conexiones a la vez").on_toggle(Mensaje::RedMultiple))
  .push(checkbox(c.drivers).label("Instalar los controladores óptimos para tu gráfica y CPU (recomendado)").on_toggle(Mensaje::Drivers))
+ .push(checkbox(c.compat_arquitecturas).label("Ejecutar programas de otras arquitecturas (ARM, RISC-V) con forja-compat").on_toggle(Mensaje::Compat))
+ .push(text("Ecosistema entre dispositivos (forja-enlace), todo opcional:"))
+ .push(forja_install::ENLACE.iter().fold(column![], |col, (id, pkg, ..)| { let id: &'static str = id; col.push(checkbox(c.enlace.iter().any(|x| x == id)).label(format!("{id} · {pkg}")).on_toggle(move |v| Mensaje::Enlace(id, v))) }))
  .push(checkbox(c.prepara_android()).label("Apps Android (APK) como apps nativas").on_toggle(Mensaje::Android))
  .push(checkbox(c.android_google_play).label("Incluir Google Play").on_toggle(Mensaje::GooglePlay))
  .push(checkbox(c.telefono).label("Conectar el teléfono (Android e iOS)").on_toggle(Mensaje::Telefono))
@@ -240,7 +259,9 @@ impl App {
  .push(text("El borrado de un sistema requiere una carpeta vacía en un USB externo. Para conservar particiones, prepara al menos 9 GiB contiguos de espacio sin asignar."))
  .push(if c.rescatar_origen.is_empty() { column![] } else { column![text_input("Carpeta de rescate en el USB", &c.rescatar_destino).on_input(Mensaje::RescateDestino).padding(12)] }),
  Ajustes=>cuerpo=cuerpo.push(text("IDs de forja-tweaks separados por comas. Consulta forja-tweaks listar. Deja vacío para omitir."))
- .push(text_input("p. ej. zram, fstrim", &self.tweaks).on_input(Mensaje::Elegir).padding(12)),
+ .push(text_input("p. ej. zram, fstrim", &self.tweaks).on_input(Mensaje::Elegir).padding(12))
+ .push(text("Widgets iniciales de forja-widgets separados por comas. Deja vacío para omitir."))
+ .push(text_input("p. ej. reloj", &self.widgets).on_input(Mensaje::Widgets).padding(12)),
  Resumen=>{
  for (indice, titulo) in titulos.iter().enumerate().take(PASOS.len()-1) {
      cuerpo = cuerpo.push(button(text(format!("Editar: {titulo}"))).on_press(Mensaje::Editar(indice)));
@@ -419,6 +440,14 @@ mod pruebas {
         drop(app.actualizar(Mensaje::RedMultiple(true)));
         drop(app.actualizar(Mensaje::Drivers(true)));
         assert!(app.guia.config.drivers);
+        drop(app.actualizar(Mensaje::Enlace("red", true)));
+        drop(app.actualizar(Mensaje::Enlace("archivos", true)));
+        drop(app.actualizar(Mensaje::Enlace("red", false)));
+        assert_eq!(app.guia.config.enlace, ["archivos"]);
+        drop(app.actualizar(Mensaje::Compat(true)));
+        assert!(app.guia.config.compat_arquitecturas);
+        drop(app.actualizar(Mensaje::Widgets("reloj, cpu".into())));
+        assert_eq!(app.guia.config.widgets, ["reloj", "cpu"]);
         drop(app.actualizar(Mensaje::Android(true)));
         drop(app.actualizar(Mensaje::GooglePlay(true)));
         drop(app.actualizar(Mensaje::Telefono(true)));

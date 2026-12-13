@@ -62,6 +62,9 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "luks" => "true / false",
             "red_multiple" => "true / false. Activa varias conexiones al primer arranque.",
             "drivers" => "true / false. Detecta la gráfica y la CPU e instala los controladores óptimos (NVIDIA, AMD, Intel, microcódigo).",
+            "enlace" => "Lista TOML de servicios: archivos, continuidad, envio, red, control, pantalla. [] para omitir.",
+            "widgets" => "Lista TOML de widgets de forja-widgets, p. ej. [\"reloj\"]. [] para omitir.",
+            "compat_arquitecturas" => "true / false. Ejecuta binarios ARM y otras arquitecturas (qemu-user + binfmt).",
             "android" => "true / false. Apps Android (APK) como apps nativas con Waydroid.",
             "android_google_play" => "true / false. Añade Google Play a Android.",
             "telefono" => "true / false. Conecta Android e iOS: KDE Connect/GSConnect y LocalSend.",
@@ -300,10 +303,11 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
             | "android"
             | "android_google_play"
             | "telefono"
-            | "drivers" => toml::Value::Boolean(v.parse()?),
+            | "drivers"
+            | "compat_arquitecturas" => toml::Value::Boolean(v.parse()?),
             "encoger_gib" => toml::Value::Integer(v.parse()?),
             "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
-            | "tweaks" | "motores_extra" => toml::Value::try_from(
+            | "tweaks" | "motores_extra" | "enlace" | "widgets" => toml::Value::try_from(
                 toml::from_str::<toml::Table>(&format!("lista = {v}"))?
                     .remove("lista")
                     .ok_or("lista inválida")?,

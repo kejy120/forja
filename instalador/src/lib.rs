@@ -61,6 +61,15 @@ pub struct Config {
     /// Detecta GPU y CPU e instala los controladores óptimos con forja-drivers.
     #[serde(default)]
     pub drivers: bool,
+    /// Servicios del ecosistema forja-enlace: archivos, continuidad, envio, red, control, pantalla.
+    #[serde(default)]
+    pub enlace: Vec<String>,
+    /// Widgets iniciales de forja-widgets para el usuario.
+    #[serde(default)]
+    pub widgets: Vec<String>,
+    /// Activa binfmt para binarios de otras arquitecturas (forja-compat).
+    #[serde(default)]
+    pub compat_arquitecturas: bool,
     #[serde(default = "estrategia_borrar")]
     pub estrategia: String,
     #[serde(default)]
@@ -75,6 +84,16 @@ pub struct Config {
     pub encoger_gib: u32,
     pub cflags: String,
 }
+
+/// Piezas de forja-enlace: (id, paquete, servicio de sistema, servicio de usuario).
+pub const ENLACE: [(&str, &str, &str, &str); 6] = [
+    ("archivos", "syncthing", "", "syncthing.service"),
+    ("continuidad", "kdeconnect", "", ""),
+    ("envio", "localsend", "", ""),
+    ("red", "tailscale", "tailscaled.service", ""),
+    ("control", "deskflow", "", ""),
+    ("pantalla", "sunshine", "", "sunshine.service"),
+];
 
 fn cita_shell(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
@@ -110,6 +129,9 @@ impl Config {
             )
             .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
             .chain(self.drivers.then_some("forja-drivers"))
+            .chain((!self.enlace.is_empty()).then_some("forja-enlace"))
+            .chain((!self.widgets.is_empty()).then_some("forja-widgets"))
+            .chain(self.compat_arquitecturas.then_some("forja-compat"))
             .chain(self.prepara_android().then_some("forja-android"))
     }
 
@@ -214,6 +236,16 @@ impl Config {
             return Err("origen o destino de rescate inválido");
         }
         mismo_pc::validar(self)?;
+        if !self
+            .enlace
+            .iter()
+            .all(|id| ENLACE.iter().any(|(e, ..)| e == id))
+        {
+            return Err("servicio de forja-enlace desconocido");
+        }
+        if !self.widgets.iter().all(|id| paquete(id)) {
+            return Err("identificador de widget inválido");
+        }
         if !self.tweaks.iter().all(|id| paquete(id)) {
             return Err("identificador de ajuste inválido");
         }
@@ -613,6 +645,25 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     if c.drivers {
         p.push("if ! forja-drivers aplicar --raiz /mnt; then echo 'No se pudieron instalar los controladores. Repite después con: sudo forja-drivers aplicar' >&2; fi".into());
     }
+    for (id, pkg, sistema, usuario) in ENLACE.iter().filter(|e| c.enlace.iter().any(|x| x == e.0)) {
+        let mut o = format!("arch-chroot /mnt pacman -S --needed --noconfirm {pkg}");
+        if !sistema.is_empty() {
+            o.push_str(&format!(" && arch-chroot /mnt systemctl enable {sistema}"));
+        }
+        if !usuario.is_empty() {
+            o.push_str(&format!(
+                " && arch-chroot /mnt systemctl --global enable {usuario}"
+            ));
+        }
+        p.push(format!("if ! {{ {o}; }}; then echo 'No se pudo preparar {id}. Repite después con: forja-enlace activar {id}' >&2; fi"));
+    }
+    if !c.widgets.is_empty() {
+        let ids = c.widgets.join(" ");
+        p.push(format!("if ! arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-widgets instalar {ids}; then echo 'Algún widget no se instaló. Repite después con: forja-widgets instalar {ids}' >&2; fi"));
+    }
+    if c.compat_arquitecturas {
+        p.push("if ! arch-chroot /mnt pacman -S --needed --noconfirm qemu-user-static qemu-user-static-binfmt; then echo 'No se preparó binfmt. Repite después con: forja-compat preparar-arquitecturas' >&2; fi".into());
+    }
     if !c.tweaks.is_empty() {
         p.push(format!(
             "forja-tweaks aplicar {} --raiz /mnt",
@@ -638,6 +689,38 @@ mod tests {
         assert!(p.contains("command -v forja-drivers"));
         assert!(p.contains("forja-drivers aplicar --raiz /mnt"));
         assert!(p.find("forja-drivers aplicar").unwrap() < p.find("umount -R /mnt").unwrap());
+    }
+
+    #[test]
+    fn planifica_enlace_widgets_y_compat_solo_si_se_piden() {
+        let mut c = ejemplo();
+        let base = plan(&c).unwrap().join("\n");
+        assert!(
+            !base.contains("forja-enlace")
+                && !base.contains("forja-widgets")
+                && !base.contains("qemu-user-static")
+        );
+        c.enlace = vec!["red".into(), "archivos".into()];
+        c.widgets = vec!["reloj".into()];
+        c.compat_arquitecturas = true;
+        c.validar().unwrap();
+        let p = plan(&c).unwrap().join("\n");
+        assert!(
+            p.contains("command -v forja-enlace")
+                && p.contains("command -v forja-widgets")
+                && p.contains("command -v forja-compat")
+        );
+        assert!(p.contains("pacman -S --needed --noconfirm tailscale && arch-chroot /mnt systemctl enable tailscaled.service"));
+        assert!(p.contains("systemctl --global enable syncthing.service"));
+        assert!(!p.contains("sunshine"));
+        assert!(p.contains("forja-widgets instalar reloj"));
+        assert!(p.contains("qemu-user-static-binfmt"));
+        assert!(p.find("forja-widgets instalar").unwrap() < p.find("umount -R /mnt").unwrap());
+        c.enlace = vec!["x;y".into()];
+        assert!(c.validar().is_err());
+        c.enlace.clear();
+        c.widgets = vec!["--x".into()];
+        assert!(c.validar().is_err());
     }
 
     fn ejemplo() -> Config {
