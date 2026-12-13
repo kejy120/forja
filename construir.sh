@@ -2,6 +2,11 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 
+if (( EUID == 0 )); then
+    echo 'No uses sudo: ejecuta ./construir.sh --si como tu usuario. La contraseña se pedirá solo para el Distrobox root.' >&2
+    exit 2
+fi
+
 preparar() {
     local bin=iso/airootfs/usr/local/bin datos=iso/airootfs/usr/share/forja
     cargo build --release --locked --manifest-path herramientas/Cargo.toml --target-dir herramientas/target
