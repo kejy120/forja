@@ -2,6 +2,7 @@ arch-install-scripts
 base
 distrobox
 dosfstools
+gptfdisk
 linux
 linux-firmware-amdgpu
 linux-firmware-intel
@@ -13,6 +14,7 @@ networkmanager
 ntfs-3g
 ntfsprogs
 openssh
+parted
 podman
 sudo
 syslinux
