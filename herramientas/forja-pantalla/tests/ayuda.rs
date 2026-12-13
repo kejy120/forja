@@ -23,3 +23,26 @@ fn anuncia_ordenes_y_calcula_modeline() {
         .status
         .success());
 }
+
+#[test]
+fn cada_subcomando_tiene_ayuda_y_rechaza_opciones_desconocidas() {
+    let ayuda = Command::new(BIN).arg("--help").output().unwrap();
+    assert!(ayuda.status.success());
+    let texto = String::from_utf8(ayuda.stdout).unwrap();
+    for orden in ["listar", "modeline", "probar", "edid", "vrr", "frames"] {
+        assert!(texto.contains(orden), "{orden} no anunciado");
+        let o = Command::new(BIN).args([orden, "--help"]).output().unwrap();
+        assert!(o.status.success(), "{orden} --help");
+        let o = Command::new(BIN)
+            .args([orden, "--opcion-inexistente"])
+            .output()
+            .unwrap();
+        assert!(!o.status.success(), "{orden} aceptó una opción desconocida");
+    }
+    assert!(!Command::new(BIN)
+        .arg("--opcion-inexistente")
+        .output()
+        .unwrap()
+        .status
+        .success());
+}

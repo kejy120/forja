@@ -127,3 +127,42 @@ fn simular_no_toca_nada_y_aplicar_archivos_es_idempotente() {
         .unwrap()
         .contains("Sin cambios: /etc/modprobe.d/forja-nvidia.conf"));
 }
+
+#[test]
+fn rechaza_destino_enlazado_y_respalda_pacman_conf() {
+    let t = tempfile::tempdir().unwrap();
+    let r = t.path();
+    fs::create_dir_all(r.join("etc/modprobe.d")).unwrap();
+    let victima = r.join("victima");
+    fs::write(&victima, "intacto").unwrap();
+    std::os::unix::fs::symlink(&victima, r.join("etc/modprobe.d/forja.conf")).unwrap();
+    let p = plan::Plan {
+        archivos: vec![("/etc/modprobe.d/forja.conf".into(), "x\n".into())],
+        ..plan::Plan::default()
+    };
+    let e = aplicar(r, &p, false, &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("enlace simbólico"), "{e}");
+    assert_eq!(fs::read_to_string(&victima).unwrap(), "intacto");
+
+    let original = "[options]\n#[multilib]\n#Include = /etc/pacman.d/mirrorlist\n";
+    fs::write(r.join("etc/pacman.conf"), original).unwrap();
+    let p = plan::Plan {
+        multilib: true,
+        ..plan::Plan::default()
+    };
+    aplicar(r, &p, false, &mut Vec::new()).unwrap();
+    assert_eq!(
+        fs::read_to_string(r.join("etc/pacman.conf.forja-respaldo")).unwrap(),
+        original
+    );
+    assert_ne!(
+        fs::read_to_string(r.join("etc/pacman.conf")).unwrap(),
+        original
+    );
+    let restos: Vec<_> = fs::read_dir(r.join("etc"))
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with(".tmp"))
+        .collect();
+    assert!(restos.is_empty(), "temporales sin limpiar");
+}

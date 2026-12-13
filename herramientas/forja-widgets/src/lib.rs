@@ -35,18 +35,26 @@ const IMPORT: &str = "@import \"forja/index\";";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+/// Widget del catálogo.
 pub struct Widget {
+    /// Identificador único (minúsculas, cifras y guiones).
     pub id: String,
+    /// Nombre visible.
     pub nombre: String,
+    /// Descripción breve.
     pub descripcion: String,
     #[serde(default)]
+    /// Etiquetas de búsqueda.
     pub etiquetas: Vec<String>,
     #[serde(default)]
+    /// Paquetes que necesita.
     pub dependencias: Vec<String>,
     /// Consulta un servicio externo. Exige permiso explícito al instalar.
     #[serde(default)]
     pub red: bool,
+    /// Definición eww en yuck.
     pub yuck: String,
+    /// Estilos SCSS opcionales.
     #[serde(default)]
     pub scss: String,
 }
@@ -67,6 +75,7 @@ pub struct Fuente {
     pub git: String,
     /// SHA-256 esperado de `catalogo.toml` en ese repositorio.
     pub sha256: String,
+    /// Rama a clonar.
     #[serde(default = "rama")]
     pub rama: String,
 }
@@ -166,13 +175,13 @@ fn regenerar(eww: &Path) -> Result<()> {
             let _ = writeln!(scss, "@import \"{id}\";");
         }
     }
-    fs::write(dir.join("index.yuck"), yuck)?;
-    fs::write(dir.join("_index.scss"), scss)?;
+    escribir_atomico(&dir.join("index.yuck"), yuck.as_bytes())?;
+    escribir_atomico(&dir.join("_index.scss"), scss.as_bytes())?;
     for (archivo, linea) in [("eww.yuck", INCLUDE), ("eww.scss", IMPORT)] {
         let ruta = eww.join(archivo);
         let actual = fs::read_to_string(&ruta).unwrap_or_default();
         if !actual.lines().any(|l| l.trim() == linea) {
-            fs::write(&ruta, format!("{linea}\n{actual}"))?;
+            escribir_atomico(&ruta, format!("{linea}\n{actual}").as_bytes())?;
         }
     }
     Ok(())
@@ -193,12 +202,12 @@ pub fn instalar(eww: &Path, w: &Widget, permitir_red: bool) -> Result<()> {
     }
     let dir = eww.join("forja");
     fs::create_dir_all(&dir)?;
-    fs::write(dir.join(format!("{}.yuck", w.id)), &w.yuck)?;
+    escribir_atomico(&dir.join(format!("{}.yuck", w.id)), w.yuck.as_bytes())?;
     let scss = dir.join(format!("_{}.scss", w.id));
     if w.scss.is_empty() {
         let _ = fs::remove_file(scss);
     } else {
-        fs::write(scss, &w.scss)?;
+        escribir_atomico(&scss, w.scss.as_bytes())?;
     }
     regenerar(eww)
 }
@@ -217,6 +226,25 @@ pub fn quitar(eww: &Path, id: &str) -> Result<()> {
         .with_context(|| format!("{id} no está instalado"))?;
     let _ = fs::remove_file(dir.join(format!("_{id}.scss")));
     regenerar(eww)
+}
+
+/// Escritura atómica con temporal exclusivo. Rechaza destinos que sean enlaces simbólicos.
+fn escribir_atomico(ruta: &Path, datos: &[u8]) -> Result<()> {
+    if fs::symlink_metadata(ruta).is_ok_and(|m| m.file_type().is_symlink()) {
+        bail!(
+            "{} es un enlace simbólico; no se escribe a través de él",
+            ruta.display()
+        );
+    }
+    let padre = ruta
+        .parent()
+        .with_context(|| format!("{} no tiene directorio padre", ruta.display()))?;
+    fs::create_dir_all(padre)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(padre)?;
+    std::io::Write::write_all(&mut tmp, datos)?;
+    tmp.persist(ruta)
+        .with_context(|| format!("No se puede reemplazar {}", ruta.display()))?;
+    Ok(())
 }
 
 /// SHA-256 en hexadecimal.
@@ -248,9 +276,7 @@ pub fn verificar_y_guardar(repo: &Path, esperado: &str, cache: &Path) -> Result<
     if let Some(p) = cache.parent() {
         fs::create_dir_all(p)?;
     }
-    let tmp = cache.with_extension("tmp");
-    fs::write(&tmp, &datos)?;
-    fs::rename(tmp, cache)?;
+    escribir_atomico(cache, &datos)?;
     Ok(r.widget.len())
 }
 

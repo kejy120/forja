@@ -18,14 +18,19 @@ use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 use std::{io::Write, path::PathBuf, sync::mpsc, time::Duration};
 
+/// Advertencia que se muestra antes de forzar frecuencias.
 pub const AVISO: &str = "Aviso: forzar más hercios de los que anuncia el monitor puede dejar la pantalla en negro, \
 mostrar saltos de fotogramas o artefactos. Muchos paneles no lo aguantan. No daña un panel moderno, pero hazlo bajo tu \
 responsabilidad, sube de 5 en 5 Hz y comprueba saltos con https://www.testufo.com/frameskipping.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+/// Mecanismo para cambiar el modo de pantalla.
 pub enum Backend {
+    /// Compositores wlroots (`wlr-randr`).
     Wlr,
+    /// KDE Plasma (`kscreen-doctor`).
     Kde,
+    /// X11 (`xrandr`).
     Xrandr,
 }
 

@@ -1033,7 +1033,9 @@ pub fn entradas_verificadas(dir: &Path) -> Result<Vec<Entrada>> {
 fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe) -> Result<()> {
     for (o, d) in rutas_datos(raiz, tipo) {
         let Ok(o) = seguro(raiz, o.strip_prefix(raiz)?) else {
-            informe.omitidos.push(format!("Enlace en origen: {}", o.display()));
+            informe
+                .omitidos
+                .push(format!("Enlace en origen: {}", o.display()));
             continue;
         };
         if o.is_dir() {

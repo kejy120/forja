@@ -77,7 +77,8 @@ fn aplicar(raiz: &Path, plan: &plan::Plan, simular: bool, salida: &mut impl Writ
                 if let Some(nuevo) = plan::activar_multilib(&texto) {
                     writeln!(salida, "Activa [multilib] en {}", conf.display())?;
                     if !simular {
-                        std::fs::write(&conf, nuevo)?;
+                        respaldar(&conf)?;
+                        escribir_atomico(&conf, nuevo.as_bytes())?;
                     }
                 }
             }
@@ -86,16 +87,14 @@ fn aplicar(raiz: &Path, plan: &plan::Plan, simular: bool, salida: &mut impl Writ
     }
     for (ruta, contenido) in &plan.archivos {
         let destino = raiz.join(ruta.trim_start_matches('/'));
+        no_es_enlace(&destino)?;
         if std::fs::read_to_string(&destino).is_ok_and(|a| &a == contenido) {
             writeln!(salida, "Sin cambios: {ruta}")?;
             continue;
         }
         writeln!(salida, "Escribe {ruta}")?;
         if !simular {
-            if let Some(padre) = destino.parent() {
-                std::fs::create_dir_all(padre)?;
-            }
-            std::fs::write(&destino, contenido)?;
+            escribir_atomico(&destino, contenido.as_bytes())?;
         }
     }
     for orden in plan::ordenes(plan, raiz) {
@@ -110,6 +109,58 @@ fn aplicar(raiz: &Path, plan: &plan::Plan, simular: bool, salida: &mut impl Writ
             }
         }
     }
+    Ok(())
+}
+
+/// Rechaza destinos que sean enlaces simbólicos.
+fn no_es_enlace(ruta: &Path) -> Result<()> {
+    if std::fs::symlink_metadata(ruta).is_ok_and(|m| m.file_type().is_symlink()) {
+        bail!(
+            "{} es un enlace simbólico; no se escribe a través de él",
+            ruta.display()
+        );
+    }
+    Ok(())
+}
+
+/// Escritura atómica: temporal exclusivo en el mismo directorio, permisos del original y renombrado.
+fn escribir_atomico(ruta: &Path, datos: &[u8]) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    no_es_enlace(ruta)?;
+    let padre = ruta
+        .parent()
+        .with_context(|| format!("{} no tiene directorio padre", ruta.display()))?;
+    std::fs::create_dir_all(padre)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(padre)?;
+    tmp.write_all(datos)?;
+    let permisos = std::fs::metadata(ruta).map_or_else(
+        |_| std::fs::Permissions::from_mode(0o644),
+        |m| m.permissions(),
+    );
+    tmp.as_file().set_permissions(permisos)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist(ruta)
+        .with_context(|| format!("No se puede reemplazar {}", ruta.display()))?;
+    Ok(())
+}
+
+/// Copia `<ruta>.forja-respaldo` antes de editar, sin sobrescribir una copia previa.
+fn respaldar(ruta: &Path) -> Result<()> {
+    let mut nombre = ruta.as_os_str().to_owned();
+    nombre.push(".forja-respaldo");
+    let copia = PathBuf::from(nombre);
+    no_es_enlace(&copia)?;
+    if copia.exists() {
+        return Ok(());
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&copia)
+        .with_context(|| format!("No se puede crear {}", copia.display()))?;
+    f.write_all(&std::fs::read(ruta)?)?;
+    f.set_permissions(std::fs::metadata(ruta)?.permissions())?;
+    f.sync_all()?;
     Ok(())
 }
 

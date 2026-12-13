@@ -1,3 +1,5 @@
+//! Catálogo, instalación y fuente remota verificada.
+
 use forja_widgets as w;
 use std::fs;
 
@@ -121,4 +123,20 @@ fn remoto_por_git() {
         ..f
     };
     assert!(w::actualizar(&malo, &cache).is_err());
+}
+
+#[test]
+fn cache_enlazada_se_rechaza() {
+    let d = tempfile::tempdir().unwrap();
+    let repo = d.path().join("repo");
+    fs::create_dir(&repo).unwrap();
+    fs::write(repo.join("catalogo.toml"), REMOTO).unwrap();
+    let victima = d.path().join("victima");
+    fs::write(&victima, "intacto").unwrap();
+    let cache = d.path().join("catalogo.toml");
+    std::os::unix::fs::symlink(&victima, &cache).unwrap();
+    let hash = w::sha256(REMOTO.as_bytes());
+    let e = w::verificar_y_guardar(&repo, &hash, &cache).unwrap_err();
+    assert!(e.to_string().contains("enlace simbólico"), "{e}");
+    assert_eq!(fs::read_to_string(&victima).unwrap(), "intacto");
 }

@@ -41,8 +41,11 @@ enum Accion {
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq, Debug)]
+/// Formato de la guía generada.
 pub enum Formato {
+    /// Texto plano.
     Texto,
+    /// Página HTML.
     Html,
 }
 

@@ -59,6 +59,13 @@ impl Entorno for Real {
     }
 }
 
+fn nombre_valido(n: &str) -> bool {
+    !n.is_empty()
+        && !n.starts_with('-')
+        && n.len() <= 64
+        && n.chars().all(|c| c.is_alphanumeric() || " -_.".contains(c))
+}
+
 fn ejecutar(o: &[String], simular: bool) -> Result<()> {
     println!("$ {}", o.join(" "));
     if simular {
@@ -76,7 +83,9 @@ fn plan(archivo: &PathBuf, args: &[String]) -> Result<ruta::Plan> {
         .with_context(|| format!("No se puede abrir {}", archivo.display()))?
         .read(&mut cab)?;
     let t = detectar(&cab[..n], archivo);
-    let ruta = archivo.to_str().context("Ruta no UTF-8")?;
+    // Ruta absoluta: evita que un nombre suelto se busque en PATH o se lea como opción.
+    let absoluta = std::path::absolute(archivo)?;
+    let ruta = absoluta.to_str().context("Ruta no UTF-8")?;
     decidir(t, ruta, args, &Real).map_err(anyhow::Error::msg)
 }
 
@@ -95,6 +104,9 @@ fn main() -> Result<()> {
             println!("Ruta: {}\nLímites: {}", p.ruta, p.limites);
         }
         Accion::Equivalente { nombre } => {
+            if !nombre_valido(&nombre) {
+                bail!("Nombre inválido: usa letras, números, espacios, «-», «_» o «.» sin empezar por «-»");
+            }
             for o in plan_equivalente(&nombre) {
                 let _ = ejecutar(&o, s);
             }

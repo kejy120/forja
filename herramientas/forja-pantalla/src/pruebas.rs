@@ -274,3 +274,33 @@ fn backend_vrr_y_frames() {
     let s = String::from_utf8(s).unwrap();
     assert!(s.contains("-r 144 -F fsr --adaptive-sync") && s.contains("lsfg-vk"));
 }
+
+#[test]
+fn edid_respalda_el_cargador_y_no_sigue_enlaces() {
+    let t = tempfile::tempdir().unwrap();
+    let r = t.path();
+    let sys = r.join("sys/class/drm/card1-DP-1");
+    fs::create_dir_all(&sys).unwrap();
+    fs::write(sys.join("edid"), edid_base()).unwrap();
+    fs::create_dir_all(r.join("etc/kernel")).unwrap();
+    fs::write(r.join("etc/kernel/cmdline"), "root=UUID=x rw\n").unwrap();
+    let m = cvt::cvt_rb(1920, 1080, 75.0);
+    sistema::instalar_edid(r, "DP-1", None, &m, false, &mut Vec::new()).unwrap();
+    assert_eq!(
+        fs::read_to_string(r.join("etc/kernel/cmdline.forja-respaldo")).unwrap(),
+        "root=UUID=x rw\n"
+    );
+    sistema::quitar_edid(r, "DP-1", false, &mut Vec::new()).unwrap();
+    assert_eq!(
+        fs::read_to_string(r.join("etc/kernel/cmdline")).unwrap(),
+        "root=UUID=x rw\n"
+    );
+
+    let victima = r.join("victima");
+    fs::write(&victima, "intacto").unwrap();
+    fs::create_dir_all(r.join("usr/lib/firmware/edid")).unwrap();
+    std::os::unix::fs::symlink(&victima, r.join("usr/lib/firmware/edid/forja-DP-1.bin")).unwrap();
+    let e = sistema::instalar_edid(r, "DP-1", None, &m, false, &mut Vec::new()).unwrap_err();
+    assert!(e.to_string().contains("enlace simbólico"), "{e}");
+    assert_eq!(fs::read_to_string(&victima).unwrap(), "intacto");
+}
