@@ -304,8 +304,9 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     } else {
         format!("mkfs.ext4 -F {boot}")
     });
-    p.push(format!("mount {root} /mnt"));
-    p.push(format!("mount --mkdir {boot} /mnt/boot"));
+    p.push(format!("mount -t {} {root} /mnt", c.esquema));
+    let boot_fs = if efi { "vfat" } else { "ext4" };
+    p.push(format!("mount -t {boot_fs} --mkdir {boot} /mnt/boot"));
     let mut pkgs = vec![
         "base",
         k,
@@ -717,7 +718,7 @@ mod tests {
             "cryptsetup luksFormat --type luks2 /dev/nvme0n1p2",
             "cryptsetup open",
             "mkfs.btrfs -f /dev/mapper/forja_root",
-            "mount /dev/mapper/forja_root /mnt",
+            "mount -t btrfs /dev/mapper/forja_root /mnt",
             "pacstrap -K /mnt base linux-lts",
             "genfstab",
             "sd-encrypt",
@@ -742,6 +743,7 @@ mod tests {
         assert!(
             e.contains("x86_64-efi")
                 && e.contains("mkfs.fat -F 32 /dev/vda1")
+                && e.contains("mount -t vfat --mkdir /dev/vda1 /mnt/boot")
                 && !e.contains("cryptsetup open")
         );
         c.firmware = "bios".into();
@@ -751,6 +753,8 @@ mod tests {
             b.contains("i386-pc /dev/vda")
                 && b.contains("ef02")
                 && b.contains("mkfs.xfs -f /dev/vda3")
+                && b.contains("mount -t xfs /dev/vda3 /mnt")
+                && b.contains("mount -t ext4 --mkdir /dev/vda2 /mnt/boot")
                 && !b.contains("mkfs.fat")
         );
         c.bootloader = "systemd-boot".into();
