@@ -2,6 +2,8 @@
 
 Fecha: 2026-12-13 UTC. ISO `out/forja-2026.12.13-x86_64.iso` original, 771 043 328 bytes (735,32 MiB). QEMU/KVM en Distrobox rootless `forja-qemu`, máquina `q35`, dos vCPU, 2048 MiB configurados. La muestra se tomó 30 segundos después de iniciar el escenario live, sin sesión gráfica ni NIC. `free -m` expresa MiB y `ps` expresa RSS en KiB. RSS de procesos distintos puede compartir páginas, por lo que no debe sumarse para estimar la RAM usada.
 
+SHA-256 de la ISO: `a00ddd1bccba1170b09980249ab08d415a18b221adf5822275e8acd5bddedc56`.
+
 | Estado | UEFI | BIOS |
 | --- | ---: | ---: |
 | Live, `MemTotal - MemAvailable` | 284 536 KiB (277,87 MiB) | 279 024 KiB (272,48 MiB) |

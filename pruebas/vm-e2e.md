@@ -1,17 +1,18 @@
 # Pruebas de extremo a extremo en VM
 
-Fecha: 2026-12-12. Commit base: `f7eca23`, con cambios sin confirmar de otros carriles en el árbol.
+Referencia histórica sin ISO: 2026-12-12, commit `f7eca23`. La ejecución con la primera ISO se documenta al final.
 
 ## Uso
 
 ```bash
 JCODE_SCRATCH_DIR=/ruta/desechable ./pruebas/vm-e2e.sh --modo ambos
 ./pruebas/vm-e2e.sh --modo uefi --caso arranque --caso red
+./pruebas/vm-e2e.sh --modo ambos --caso instalacion --plazo 2700
 ./pruebas/vm-e2e.sh --solo-datos
 python3 -B -m unittest discover -s pruebas/vm -v
 ```
 
-El arnés exige `qemu-system-x86_64`, `qemu-img`, `/dev/kvm` con lectura y escritura, y exactamente una ISO no vacía en `out/` (o `--iso`). En UEFI copia `OVMF_VARS` para cada VM. Todo se crea dentro de `tempfile.TemporaryDirectory` en `$JCODE_SCRATCH_DIR`: qcow2, OVMF_VARS, sockets, claves SSH efímeras y datos ficticios. Al salir, aunque falle o haya timeout, Python termina el grupo de procesos de QEMU y borra todo el directorio. Los discos del host nunca se pasan a QEMU. Los registros de consola serie también se borran, y solo se imprime su cola.
+El arnés exige `qemu-system-x86_64`, `qemu-img`, `/dev/kvm` con lectura y escritura, y exactamente una ISO no vacía en `out/` (o `--iso`). En UEFI copia `OVMF_VARS` para cada VM. Todo se crea dentro de `tempfile.TemporaryDirectory` en `$JCODE_SCRATCH_DIR`: qcow2, OVMF_VARS, sockets, claves SSH efímeras y datos ficticios. Al salir, aunque falle o haya timeout, Python termina el grupo de procesos de QEMU y borra todo el directorio. Los discos del host nunca se pasan a QEMU. Los registros de consola serie también se borran, y solo se imprime su cola. La instalación usa Internet para `pacstrap`. Si el disco virtual contiene un sistema previo, la prueba exige rechazo del borrado sin rescate, copia verificada en un segundo qcow2 conectado como USB y recuperación del archivo testigo en el sistema nuevo.
 
 Códigos: 0 si todos los escenarios pasan, 1 si alguno falla o queda bloqueado dentro de la VM, 2 si faltan requisitos antes de arrancar.
 
@@ -30,7 +31,7 @@ Códigos: 0 si todos los escenarios pasan, 1 si alguno falla o queda bloqueado d
 
 Las sumas de las rutas que forja-migrar debe preservar se calculan en el host y se comparan dentro de la VM.
 
-## Resultado de esta ejecución
+## Resultados históricos sin la ISO
 
 | Escenario | UEFI | BIOS | Evidencia |
 | --- | --- | --- | --- |
@@ -64,3 +65,17 @@ Las sumas de las rutas que forja-migrar debe preservar se calculan en el host y 
 ## Alcance
 
 La ejecución en VM no se considera aprobada hasta obtener `RESULTADO uefi/<caso>: OK` y `RESULTADO bios/<caso>: OK`. Las pruebas de apps y Android son simulaciones explícitas y no prueban instalación real.
+
+## Primera ISO, 2026-12-13 UTC
+
+La ISO original en `out/` pesaba 771 043 328 bytes (735,32 MiB), por debajo del límite de 1 GiB. En este artefacto `systemd-firstboot` pidió la zona horaria antes del login. `--omitir-firstboot` permite reproducir las demás pruebas en la imagen antigua, pero el diagnóstico no certifica arranque desatendido. La [línea base de RAM](informe-ram.md) mide las sesiones live UEFI y BIOS después de esa intervención. Ambas exceden el objetivo de 100 MiB.
+
+| Fallo constatado en VM o en el contenido de esta ISO | Cambio de fuente, requiere reconstrucción |
+| --- | --- |
+| `systemd-firstboot` exige entrada interactiva | `8919bc2` omite ese asistente solo en las entradas live. |
+| `forja-install` rechaza la ISO porque no encuentra `sgdisk` | `4ecc00d` incluye `gptfdisk` y `parted` (`sgdisk` y `partprobe`). |
+| El `mirrorlist` de la raíz live no contiene servidores activos | `7ee1f6d` configura un espejo para `pacstrap`. |
+| `forja-migrar`, `forja-red`, `forja-tweaks` y `forja-app` respondieron `Permission denied` | `0af65e7` marca como ejecutables esos binarios, `forja-android` y `forja-texto`. |
+| El automontaje de la ESP falló pese a haberse escrito una firma FAT32 válida | `665e21e` usa `mount -t vfat` y tipos explícitos para los demás montajes nuevos. Con el binario nuevo montado en el overlay, UEFI llegó a `pacstrap`. |
+
+En un diagnóstico con los ejecutables corregidos solo en el overlay, el rescate Ubuntu UEFI pasó: verificación SHA-256 tras copia e importación y detección de una alteración. Estos cambios temporales no modifican ni reemplazan la ISO original.
