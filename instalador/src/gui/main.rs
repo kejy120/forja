@@ -59,6 +59,7 @@ enum Mensaje {
     Elegir(String),
     MotorExtra(String, bool),
     RedMultiple(bool),
+    Drivers(bool),
     Android(bool),
     GooglePlay(bool),
     Telefono(bool),
@@ -135,6 +136,7 @@ impl App {
             },
             Mensaje::MotorExtra(id, instalar) => g.marcar_motor(id, instalar),
             Mensaje::RedMultiple(activar) => g.config.red_multiple = activar,
+            Mensaje::Drivers(activar) => g.config.drivers = activar,
             Mensaje::Android(activar) => g.config.android = activar,
             Mensaje::GooglePlay(activar) => g.config.android_google_play = activar,
             Mensaje::Telefono(activar) => g.config.telefono = activar,
@@ -216,6 +218,7 @@ impl App {
  .push(text_input("Excluir paquetes de los perfiles y extras", &self.paquetes_excluir).on_input(Mensaje::PaquetesExcluir).padding(12));
  for (k,p) in &g.catalogo.perfiles{let nombre=k.clone();cuerpo=cuerpo.push(checkbox(c.perfiles.contains(k)).label(format!("{} · {} paquetes de repositorio",k,p.paquetes.iter().filter(|x|x.origen=="repo").count())).on_toggle(move |_|Mensaje::Elegir(nombre.clone())));} cuerpo = cuerpo
  .push(checkbox(c.red_multiple).label("Activar varias conexiones a la vez").on_toggle(Mensaje::RedMultiple))
+ .push(checkbox(c.drivers).label("Instalar los controladores óptimos para tu gráfica y CPU (recomendado)").on_toggle(Mensaje::Drivers))
  .push(checkbox(c.prepara_android()).label("Apps Android (APK) como apps nativas").on_toggle(Mensaje::Android))
  .push(checkbox(c.android_google_play).label("Incluir Google Play").on_toggle(Mensaje::GooglePlay))
  .push(checkbox(c.telefono).label("Conectar el teléfono (Android e iOS)").on_toggle(Mensaje::Telefono))
@@ -414,6 +417,8 @@ mod pruebas {
         elegir(&mut app, Perfiles, "seguridad");
         drop(app.actualizar(Mensaje::SinPerfiles));
         drop(app.actualizar(Mensaje::RedMultiple(true)));
+        drop(app.actualizar(Mensaje::Drivers(true)));
+        assert!(app.guia.config.drivers);
         drop(app.actualizar(Mensaje::Android(true)));
         drop(app.actualizar(Mensaje::GooglePlay(true)));
         drop(app.actualizar(Mensaje::Telefono(true)));

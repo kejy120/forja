@@ -25,6 +25,7 @@ paquetes_excluir = []
 compilar = []
 migrar_desde = ""
 tweaks = ["memoria-baja"]
+drivers = false
 estrategia = "borrar"
 sistema_previo = ""
 sistema_uuid = ""

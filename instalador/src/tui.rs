@@ -61,6 +61,7 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "esquema" => "ext4 / btrfs / xfs",
             "luks" => "true / false",
             "red_multiple" => "true / false. Activa varias conexiones al primer arranque.",
+            "drivers" => "true / false. Detecta la gráfica y la CPU e instala los controladores óptimos (NVIDIA, AMD, Intel, microcódigo).",
             "android" => "true / false. Apps Android (APK) como apps nativas con Waydroid.",
             "android_google_play" => "true / false. Añade Google Play a Android.",
             "telefono" => "true / false. Conecta Android e iOS: KDE Connect/GSConnect y LocalSend.",
@@ -294,9 +295,12 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
     let mut tabla = toml::Table::new();
     for (k, v) in campos {
         let valor = match *k {
-            "luks" | "red_multiple" | "android" | "android_google_play" | "telefono" => {
-                toml::Value::Boolean(v.parse()?)
-            }
+            "luks"
+            | "red_multiple"
+            | "android"
+            | "android_google_play"
+            | "telefono"
+            | "drivers" => toml::Value::Boolean(v.parse()?),
             "encoger_gib" => toml::Value::Integer(v.parse()?),
             "perfiles" | "paquetes_extra" | "paquetes_excluir" | "compilar" | "apps_extra"
             | "tweaks" | "motores_extra" => toml::Value::try_from(

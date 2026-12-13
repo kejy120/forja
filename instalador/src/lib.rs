@@ -58,6 +58,9 @@ pub struct Config {
     pub rescatar_destino: String,
     #[serde(default)]
     pub tweaks: Vec<String>,
+    /// Detecta GPU y CPU e instala los controladores óptimos con forja-drivers.
+    #[serde(default)]
+    pub drivers: bool,
     #[serde(default = "estrategia_borrar")]
     pub estrategia: String,
     #[serde(default)]
@@ -106,6 +109,7 @@ impl Config {
                     .then_some("forja-migrar"),
             )
             .chain((!self.tweaks.is_empty()).then_some("forja-tweaks"))
+            .chain(self.drivers.then_some("forja-drivers"))
             .chain(self.prepara_android().then_some("forja-android"))
     }
 
@@ -536,6 +540,7 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
         ));
     }
     p.push(r#"if command -v forja-motor >/dev/null; then install -Dm755 -- "$(command -v forja-motor)" /mnt/usr/local/bin/forja-motor; fi"#.into());
+    p.push(r#"if command -v forja-pantalla >/dev/null; then install -Dm755 -- "$(command -v forja-pantalla)" /mnt/usr/local/bin/forja-pantalla; fi"#.into());
     for herramienta in c.herramientas_opcionales() {
         p.push(format!(
             r#"install -Dm755 -- "$(command -v {herramienta})" /mnt/usr/local/bin/{herramienta}"#
@@ -605,6 +610,9 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
         p.push(format!("if ! arch-chroot /mnt runuser -u {u} -- env HOME=/home/{u} PATH=/usr/local/bin:/usr/bin:/usr/sbin forja-migrar importar /var/tmp/forja-rescate; then echo 'La importación del rescate quedó incompleta. La copia original sigue en el medio externo.' >&2; fi"));
         p.push("rm -rf -- /mnt/var/tmp/forja-rescate".into());
     }
+    if c.drivers {
+        p.push("if ! forja-drivers aplicar --raiz /mnt; then echo 'No se pudieron instalar los controladores. Repite después con: sudo forja-drivers aplicar' >&2; fi".into());
+    }
     if !c.tweaks.is_empty() {
         p.push(format!(
             "forja-tweaks aplicar {} --raiz /mnt",
@@ -621,6 +629,17 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn planifica_controladores_solo_si_se_piden() {
+        let mut c = ejemplo();
+        assert!(!plan(&c).unwrap().join("\n").contains("forja-drivers"));
+        c.drivers = true;
+        let p = plan(&c).unwrap().join("\n");
+        assert!(p.contains("command -v forja-drivers"));
+        assert!(p.contains("forja-drivers aplicar --raiz /mnt"));
+        assert!(p.find("forja-drivers aplicar").unwrap() < p.find("umount -R /mnt").unwrap());
+    }
+
     fn ejemplo() -> Config {
         toml::from_str(include_str!("../forja.ejemplo.toml")).unwrap()
     }
