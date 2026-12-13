@@ -1,0 +1,9 @@
+id = "bateria"
+nombre = "Batería"
+descripcion = "Carga y estado de la batería"
+etiquetas = ["sistema", "portatil"]
+dependencias = []
+yuck = '''
+(defwidget forja-bateria [] (box :class "forja-bateria"
+  (label :text {EWW_BATTERY == "" ? "sin batería" : "${EWW_BATTERY.total_avg}%"})))
+'''

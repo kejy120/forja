@@ -1,0 +1,8 @@
+id = "disco"
+nombre = "Disco"
+descripcion = "Espacio usado en la raíz"
+etiquetas = ["sistema"]
+dependencias = []
+yuck = '''
+(defwidget forja-disco [] (box :class "forja-disco" (progress :value {EWW_DISK["/"].used_perc}) (label :text "/ ${round(EWW_DISK["/"].used_perc, 0)}%")))
+'''

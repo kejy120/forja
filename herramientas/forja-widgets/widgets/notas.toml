@@ -1,0 +1,9 @@
+id = "notas"
+nombre = "Notas"
+descripcion = "Muestra ~/.local/share/forja/notas.txt y lo abre al pulsar"
+etiquetas = ["productividad"]
+dependencias = []
+yuck = '''
+(defpoll forja_notas :interval "10s" "mkdir -p ~/.local/share/forja && touch ~/.local/share/forja/notas.txt && head -n 12 ~/.local/share/forja/notas.txt")
+(defwidget forja-notas [] (button :class "forja-notas" :onclick "xdg-open ~/.local/share/forja/notas.txt &" (label :xalign 0 :wrap true :text forja_notas)))
+'''

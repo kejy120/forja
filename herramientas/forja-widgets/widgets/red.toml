@@ -1,0 +1,10 @@
+id = "red"
+nombre = "Red"
+descripcion = "Tráfico de subida y bajada de todas las interfaces"
+etiquetas = ["sistema", "red"]
+dependencias = []
+yuck = '''
+(defwidget forja-red [] (box :class "forja-red" :spacing 6
+  (label :text "↓ ${round(jq(EWW_NET, '[.[].NET_DOWN] | add // 0') / 1024, 0)} KiB/s")
+  (label :text "↑ ${round(jq(EWW_NET, '[.[].NET_UP] | add // 0') / 1024, 0)} KiB/s")))
+'''

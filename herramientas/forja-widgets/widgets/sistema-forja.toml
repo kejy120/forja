@@ -1,0 +1,14 @@
+id = "sistema-forja"
+nombre = "Sistema Forja"
+descripcion = "Kernel, tiempo encendido y actualizaciones pendientes"
+etiquetas = ["sistema", "forja"]
+dependencias = ["pacman-contrib"]
+yuck = '''
+(defpoll forja_kernel :interval "1h" "uname -r")
+(defpoll forja_activo :interval "60s" "uptime -p")
+(defpoll forja_pendientes :interval "1h" "checkupdates 2>/dev/null | wc -l")
+(defwidget forja-sistema-forja [] (box :class "forja-sistema" :orientation "v"
+  (label :text "Forja · ${forja_kernel}")
+  (label :text forja_activo)
+  (label :text "${forja_pendientes} actualizaciones")))
+'''

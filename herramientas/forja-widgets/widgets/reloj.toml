@@ -1,0 +1,11 @@
+id = "reloj"
+nombre = "Reloj"
+descripcion = "Hora y fecha locales"
+etiquetas = ["tiempo", "basico"]
+dependencias = []
+yuck = '''
+(defpoll forja_hora :interval "1s" "date '+%H:%M'")
+(defpoll forja_fecha :interval "60s" "date '+%A %d %B'")
+(defwidget forja-reloj [] (box :class "forja-reloj" :orientation "v" (label :class "hora" :text forja_hora) (label :text forja_fecha)))
+'''
+scss = ".forja-reloj .hora { font-size: 2.4em; font-weight: bold; }"

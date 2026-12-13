@@ -1,0 +1,10 @@
+id = "cpu-ram"
+nombre = "CPU y RAM"
+descripcion = "Uso del procesador y de la memoria"
+etiquetas = ["sistema", "rendimiento"]
+dependencias = []
+yuck = '''
+(defwidget forja-cpu-ram [] (box :class "forja-cpu-ram" :spacing 8
+  (circular-progress :value {EWW_CPU.avg} :thickness 4 (label :text "CPU"))
+  (circular-progress :value {EWW_RAM.used_mem_perc} :thickness 4 (label :text "RAM"))))
+'''

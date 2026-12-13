@@ -217,6 +217,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "forja-drivers"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "forja-enlace"
 version = "0.1.0"
 dependencies = [
@@ -248,6 +259,17 @@ dependencies = [
  "forja-tema",
  "tempfile",
  "toml",
+]
+
+[[package]]
+name = "forja-pantalla"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -286,6 +308,18 @@ dependencies = [
  "anyhow",
  "clap",
  "serde",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "forja-widgets"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "serde",
+ "sha2",
  "tempfile",
  "toml",
 ]

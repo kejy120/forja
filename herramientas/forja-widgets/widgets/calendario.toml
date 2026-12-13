@@ -1,0 +1,8 @@
+id = "calendario"
+nombre = "Calendario"
+descripcion = "Calendario mensual"
+etiquetas = ["tiempo", "basico"]
+dependencias = []
+yuck = '''
+(defwidget forja-calendario [] (box :class "forja-calendario" (calendar)))
+'''

@@ -1,0 +1,13 @@
+id = "musica"
+nombre = "Música"
+descripcion = "Reproductor MPRIS actual con controles"
+etiquetas = ["multimedia"]
+dependencias = ["playerctl"]
+yuck = '''
+(deflisten forja_musica "playerctl --follow metadata --format '{{ artist }} - {{ title }}' 2>/dev/null || true")
+(defwidget forja-musica [] (box :class "forja-musica" :spacing 6
+  (button :onclick "playerctl previous" "⏮")
+  (button :onclick "playerctl play-pause" "⏯")
+  (button :onclick "playerctl next" "⏭")
+  (label :limit-width 40 :text forja_musica)))
+'''

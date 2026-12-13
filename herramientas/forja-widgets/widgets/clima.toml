@@ -1,0 +1,10 @@
+id = "clima"
+nombre = "Clima"
+descripcion = "Tiempo de una ciudad fijada en FORJA_CLIMA_CIUDAD, sin ubicación automática ni identificadores"
+etiquetas = ["tiempo", "red"]
+dependencias = ["curl"]
+red = true
+yuck = '''
+(defpoll forja_clima :interval "30m" "curl -fsS --max-time 10 -H 'User-Agent: curl' \"https://wttr.in/${FORJA_CLIMA_CIUDAD:-Madrid}?format=%c+%t\" || echo 'sin datos'")
+(defwidget forja-clima [] (box :class "forja-clima" (label :text forja_clima)))
+'''
