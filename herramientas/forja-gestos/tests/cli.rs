@@ -128,6 +128,16 @@ fn perfiles_y_conflicto() {
 }
 
 #[test]
+fn no_escribe_fuera_del_perfil() {
+    let tmp = tempfile::tempdir().unwrap();
+    let otro = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(otro.path(), tmp.path().join("sway")).unwrap();
+    ejecutar(tmp.path(), &["activar", "--motor", "sway"], false);
+    assert!(!otro.path().join("config").exists());
+    assert!(!tmp.path().join("forja").exists());
+}
+
+#[test]
 fn cambio_motor_y_autoinicio() {
     let tmp = tempfile::tempdir().unwrap();
     let d = tmp.path();

@@ -33,6 +33,16 @@ const RUTAS: &[&str] = &[
     "autostart/forja-gestos.desktop",
     "autostart/forja-libinput-gestures.desktop",
 ];
+pub fn validar_ruta(base: &Path, destino: &Path) -> Result<()> {
+    for componente in destino.ancestors().take_while(|r| *r != base) {
+        ensure!(
+            !componente.is_symlink(),
+            "No se sigue un enlace: {}",
+            componente.display()
+        );
+    }
+    Ok(())
+}
 fn leer(r: &Path) -> Result<Option<String>> {
     ensure!(
         !r.is_symlink(),
@@ -66,6 +76,7 @@ pub fn aplicar(base: &Path, c: Option<&Config>) -> Result<()> {
             continue;
         }
         let r = base.join(ruta);
+        validar_ruta(base, &r)?;
         let actual = leer(&r)?;
         let original = if let Some(pre) = copias.get(ruta) {
             ensure!(

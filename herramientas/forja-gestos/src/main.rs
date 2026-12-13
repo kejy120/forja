@@ -207,6 +207,7 @@ fn main() -> Result<()> {
         .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
         .context("Falta HOME")?;
     let ruta = base.join("forja/gestos/perfil.toml");
+    archivos::validar_ruta(&base, &ruta)?;
     let mut c: Config = if ruta.try_exists()? {
         toml::from_str(&fs::read_to_string(&ruta)?)?
     } else {
