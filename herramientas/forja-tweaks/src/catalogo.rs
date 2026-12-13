@@ -90,6 +90,7 @@ pub const CATALOGO: &[Ajuste] = &[
     ajuste!("scheduler-io", "Udev: none en NVMe, BFQ en discos rotatorios si existe y mq-deadline como alternativa", [
         ("etc/udev/rules.d/90-forja-scheduler.rules", Texto(LOGICA_IO)),
     ]),
+    ajuste!("touchpad-gestos", "Inicia Touchégg para gestos X11 (perfiles con forja-gestos activar)", [unidad!("multi-user.target", "touchegg.service")]),
     ajuste!("irqbalance", "Activa irqbalance al arrancar", [unidad!("multi-user.target", "irqbalance.service")]),
     ajuste!("ananicy-cpp", "Activa Ananicy C++ al arrancar", [unidad!("local-fs.target", "ananicy-cpp.service")]),
     ajuste!("tuned", "Activa TuneD al arrancar", "energia", [unidad!("multi-user.target", "tuned.service")]),
