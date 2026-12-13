@@ -31,8 +31,25 @@ if (( $# == 1 )) && [[ $1 == --sin-root ]]; then
     }
     preparar
     mkdir -p out-rootless
+    cache=${FORJA_CACHE:-$HOME/.cache/forja/pacman-pkg}
+    if [[ ! -d $cache ]]; then
+        mkdir -p "$cache"
+        viejo=$HOME/.jcode/scratch/forja-nueva/cache
+        [[ -d $viejo ]] && cp -a --reflink=auto "$viejo"/. "$cache"/ 2>/dev/null || true
+    fi
     podman run --rm -i --privileged -v "$PWD/iso:/perfil:ro" -v "$PWD/out-rootless:/salida" \
+        -v "$cache:/var/cache/pacman/pkg" \
         docker.io/library/archlinux:latest bash -euo pipefail <<'ARCH'
+# Varios espejos rápidos: pacman salta al siguiente si uno falla o va lento.
+cat > /etc/pacman.d/mirrorlist <<'LISTA'
+Server = https://geo.mirror.pkgbuild.com/$repo/os/$arch
+Server = https://mirror.rackspace.com/archlinux/$repo/os/$arch
+Server = https://mirrors.kernel.org/archlinux/$repo/os/$arch
+Server = https://mirror.leaseweb.net/archlinux/$repo/os/$arch
+Server = https://arch.mirror.constant.com/$repo/os/$arch
+Server = https://fastly.mirror.pkgbuild.com/$repo/os/$arch
+LISTA
+sed -i 's/^#\?ParallelDownloads.*/ParallelDownloads = 10/' /etc/pacman.conf
 pacman-key --init
 pacman-key --populate archlinux
 pacman -Syu --needed --noconfirm archiso
@@ -43,7 +60,13 @@ for script in /usr/bin/pacstrap /usr/bin/arch-chroot; do
     grep -q '^  setup=chroot_setup$' "$script"
     sed -i 's/^  setup=chroot_setup$/  setup=unshare_setup/' "$script"
 done
-mkarchiso -v -w /trabajo -o /salida /perfil
+for intento in 1 2 3; do
+    rm -rf /trabajo
+    mkarchiso -v -w /trabajo -o /salida /perfil && exit 0
+    echo "mkarchiso falló (intento $intento/3), reintentando..." >&2
+    sleep 10
+done
+exit 1
 ARCH
     exit 0
 fi

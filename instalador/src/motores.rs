@@ -59,11 +59,9 @@ mod tests {
     #[test]
     fn evita_el_conflicto_de_kwin_antes_de_instalar() {
         for (principal, extra) in [("deepin", "plasma"), ("plasma", "deepin")] {
-            assert!(
-                validar(principal, &[extra.into()])
-                    .unwrap_err()
-                    .contains("kwin")
-            );
+            assert!(validar(principal, &[extra.into()])
+                .unwrap_err()
+                .contains("kwin"));
             assert!(validar(principal, &["sway".into()]).is_ok());
         }
         assert!(validar("sway", &["plasma".into(), "deepin".into()]).is_err());
