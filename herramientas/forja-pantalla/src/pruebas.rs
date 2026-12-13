@@ -201,7 +201,7 @@ fn edid_se_instala_y_se_quita_de_forma_idempotente() {
     assert!(fs::read_to_string(r.join("etc/default/grub"))
         .unwrap()
         .contains(
-            "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet drm.edid_firmware=DP-1:edid/forja-DP-1.bin\""
+            "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet video=DP-1:1920x1080@75 drm.edid_firmware=DP-1:edid/forja-DP-1.bin\""
         ));
     assert!(
         fs::read_to_string(r.join("etc/mkinitcpio.conf.d/forja-edid-DP-1.conf"))

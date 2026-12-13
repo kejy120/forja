@@ -20,6 +20,12 @@ fn comprobar(e: &[u8]) -> Result<()> {
     if e.len() < 128 || e[..8] != CABECERA {
         bail!("EDID no válido o vacío");
     }
+    if e.len() != 128 * (1 + usize::from(e[126]))
+        || e.chunks_exact(128)
+            .any(|b| b.iter().copied().fold(0u8, u8::wrapping_add) != 0)
+    {
+        bail!("EDID truncado o suma de comprobación incorrecta");
+    }
     Ok(())
 }
 
@@ -71,6 +77,17 @@ pub fn leer(e: &[u8]) -> Result<Info> {
             info.reloj_max_mhz = Some(u16::from(d[9]) * 10);
         }
     }
+    for cta in e
+        .chunks_exact(128)
+        .skip(1)
+        .filter(|b| b[0] == 2 && (4..=126).contains(&b[2]))
+    {
+        info.modos.extend(
+            cta[usize::from(cta[2])..127]
+                .chunks_exact(18)
+                .filter_map(dtd),
+        );
+    }
     Ok(info)
 }
 
@@ -113,6 +130,9 @@ fn codificar(m: &Modo, original: &[u8]) -> [u8; 18] {
 /// Si el EDID no es válido o no tiene un modo preferido en el primer descriptor.
 pub fn con_modo(e: &[u8], m: &Modo) -> Result<Vec<u8>> {
     comprobar(e)?;
+    if m.reloj_khz > 655_350 || [m.h[0], m.v[0], m.v[3] - m.v[0]].iter().any(|&x| x > 4095) {
+        bail!("El modo no cabe en un descriptor EDID");
+    }
     let mut n = e.to_vec();
     if dtd(&e[54..72]).is_none() {
         bail!("El EDID no declara un modo preferido editable");

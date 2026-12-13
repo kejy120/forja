@@ -11,6 +11,7 @@
 
 mod cvt;
 mod edid;
+mod enlace;
 mod modos;
 mod sistema;
 
@@ -20,7 +21,7 @@ use std::{io::Write, path::PathBuf, sync::mpsc, time::Duration};
 
 /// Advertencia que se muestra antes de forzar frecuencias.
 pub const AVISO: &str = "Aviso: forzar más hercios de los que anuncia el monitor puede dejar la pantalla en negro, \
-mostrar saltos de fotogramas o artefactos. Muchos paneles no lo aguantan. No daña un panel moderno, pero hazlo bajo tu \
+mostrar saltos de fotogramas o artefactos. Muchos paneles no lo aguantan. Puede dañar el panel. Hazlo bajo tu \
 responsabilidad, sube de 5 en 5 Hz y comprueba saltos con https://www.testufo.com/frameskipping.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -32,6 +33,11 @@ pub enum Backend {
     Kde,
     /// X11 (`xrandr`).
     Xrandr,
+    Hyprland,
+    Niri,
+    Gnome,
+    Cosmic,
+    Kernel,
 }
 
 #[derive(Parser)]
@@ -39,10 +45,12 @@ pub enum Backend {
 struct Cli {
     #[arg(long, global = true, default_value = "/")]
     raiz: PathBuf,
+    #[command(flatten)]
+    enlace: enlace::Enlace,
     /// Muestra lo que haría sin cambiar nada.
     #[arg(long, global = true)]
     simular: bool,
-    /// wlr (sway/Hyprland), kde o xrandr. Por defecto se detecta.
+    /// Backend de pantalla. Por defecto se detecta.
     #[arg(long, global = true)]
     backend: Option<Backend>,
     #[command(subcommand)]
@@ -115,6 +123,17 @@ fn hogar(h: Option<PathBuf>) -> Result<PathBuf> {
         .context("Falta HOME")
 }
 
+impl Res {
+    fn modo(self) -> Result<cvt::Modo> {
+        anyhow::ensure!(
+            (320..=16384).contains(&self.ancho)
+                && (200..=16384).contains(&self.alto)
+                && (10.0..=1000.).contains(&self.hz),
+            "Resolución o Hz fuera de rango"
+        );
+        Ok(cvt::cvt_rb(self.ancho, self.alto, self.hz))
+    }
+}
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let mut s = std::io::stdout().lock();
@@ -127,7 +146,7 @@ fn main() -> Result<()> {
     match cli.orden {
         Orden::Listar { json } => sistema::listar(&cli.raiz, backend, &mut ej, json, &mut s),
         Orden::Modeline { res } => {
-            let m = cvt::cvt_rb(res.ancho, res.alto, res.hz);
+            let m = res.modo()?;
             writeln!(s, "Modeline {m}")?;
             for (b, nombre) in [
                 (Backend::Xrandr, "xrandr"),
@@ -147,7 +166,11 @@ fn main() -> Result<()> {
         } => {
             let backend = backend.context("No se detecta la sesión gráfica; usa --backend")?;
             writeln!(s, "{AVISO}")?;
-            let m = cvt::cvt_rb(res.ancho, res.alto, res.hz);
+            let m = res.modo()?;
+            enlace::comprobar(&m, cli.enlace.limite(&cli.raiz, &salida, None)?)?;
+            if backend == Backend::Kernel {
+                bail!("Sin prueba temporal en consola. Simula primero: forja-pantalla --simular edid {salida} {} {} {}",res.ancho,res.alto,res.hz);
+            }
             let confirmar = move || {
                 let (tx, rx) = mpsc::channel();
                 std::thread::spawn(move || {
@@ -179,7 +202,11 @@ fn main() -> Result<()> {
                 bail!("Indica ANCHO ALTO HZ");
             };
             writeln!(s, "{AVISO}")?;
-            let m = cvt::cvt_rb(ancho, alto, hz);
+            let m = Res { ancho, alto, hz }.modo()?;
+            enlace::comprobar(
+                &m,
+                cli.enlace.limite(&cli.raiz, &conector, edid.as_deref())?,
+            )?;
             sistema::instalar_edid(
                 &cli.raiz,
                 &conector,

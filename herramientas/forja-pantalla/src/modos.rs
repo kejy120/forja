@@ -25,6 +25,11 @@ fn v(xs: &[&str]) -> Vec<String> {
 #[must_use]
 pub fn orden_listar(b: Backend) -> Vec<String> {
     match b {
+        Backend::Hyprland => v(&["hyprctl", "-j", "monitors"]),
+        Backend::Niri => v(&["niri", "msg", "--json", "outputs"]),
+        Backend::Cosmic => v(&["cosmic-randr", "list"]),
+        Backend::Gnome => v(&["python3", "-I", "-c", include_str!("mutter.py")]),
+        Backend::Kernel => vec![],
         Backend::Wlr => v(&["wlr-randr"]),
         Backend::Kde => v(&["kscreen-doctor", "-o"]),
         Backend::Xrandr => v(&["xrandr", "--query"]),
@@ -43,10 +48,42 @@ pub fn ordenes_aplicar(b: Backend, salida: &str, m: &Modo) -> Vec<Vec<String>> {
             "--custom-mode",
             &format!("{w}x{h}@{:.3}Hz", m.hz),
         ])],
-        Backend::Kde => vec![v(&[
-            "kscreen-doctor",
-            &format!("output.{salida}.mode.{w}x{h}@{:.0}", m.hz),
+        Backend::Kernel => vec![],
+        Backend::Hyprland => vec![v(&[
+            "hyprctl",
+            "keyword",
+            "monitor",
+            &format!(
+                "{salida},modeline {},auto,auto",
+                m.to_string().split_once(' ').unwrap().1
+            ),
         ])],
+        Backend::Niri => vec![v(&[
+            "niri",
+            "msg",
+            "output",
+            salida,
+            "custom-mode",
+            &format!("{w}x{h}@{:.3}", m.hz),
+        ])],
+        Backend::Gnome | Backend::Cosmic => vec![orden_volver(
+            b,
+            salida,
+            &(w.into(), h.into(), m.hz.to_string()),
+        )],
+        Backend::Kde => vec![
+            v(&[
+                "kscreen-doctor",
+                &format!(
+                    "output.{salida}.addCustomMode.{w}.{h}.{:.0}.reduced",
+                    m.hz * 1000.
+                ),
+            ]),
+            v(&[
+                "kscreen-doctor",
+                &format!("output.{salida}.mode.{w}x{h}@{:.0}", m.hz),
+            ]),
+        ],
         Backend::Xrandr => {
             let linea = m.to_string();
             let mut nuevo = v(&["xrandr", "--newmode"]);
@@ -84,6 +121,33 @@ pub fn sin_ansi(texto: &str) -> String {
 /// Modo actual (ancho, alto, Hz) de `salida` a partir de la salida de listar.
 #[must_use]
 pub fn modo_actual(b: Backend, salida: &str, texto: &str) -> Option<(u32, u32, String)> {
+    if matches!(b, Backend::Gnome | Backend::Hyprland | Backend::Niri) {
+        let j: serde_json::Value = serde_json::from_str(texto).ok()?;
+        let (w, h, hz) = match b {
+            Backend::Hyprland => {
+                let m = j.as_array()?.iter().find(|x| x["name"] == salida)?;
+                (&m["width"], &m["height"], m["refreshRate"].as_f64()?)
+            }
+            Backend::Niri => {
+                let o = &j[salida];
+                let m = &o["modes"][usize::try_from(o["current_mode"].as_u64()?).ok()?];
+                (
+                    &m["width"],
+                    &m["height"],
+                    m["refresh_rate"].as_f64()? / 1000.,
+                )
+            }
+            _ => {
+                let m = &j[salida];
+                (&m[1], &m[2], m[3].as_f64()?)
+            }
+        };
+        return Some((
+            w.as_u64()?.try_into().ok()?,
+            h.as_u64()?.try_into().ok()?,
+            hz.to_string(),
+        ));
+    }
     let limpio = sin_ansi(texto);
     let res = |s: &str| {
         let (a, b) = s.split_once('x')?;
@@ -93,6 +157,16 @@ pub fn modo_actual(b: Backend, salida: &str, texto: &str) -> Option<(u32, u32, S
     for l in limpio.lines() {
         let es_cabecera = !l.starts_with([' ', '\t']);
         match b {
+            Backend::Kernel | Backend::Niri | Backend::Hyprland | Backend::Gnome => return None,
+            Backend::Cosmic => {
+                if es_cabecera {
+                    dentro = l.split_whitespace().next() == Some(salida);
+                } else if dentro && l.contains("(current)") {
+                    let mut p = l.split_whitespace();
+                    let (w, h) = res(p.next()?)?;
+                    return Some((w, h, p.nth(1)?.into()));
+                }
+            }
             Backend::Wlr => {
                 if es_cabecera {
                     dentro = l.split_whitespace().next() == Some(salida);
@@ -108,7 +182,7 @@ pub fn modo_actual(b: Backend, salida: &str, texto: &str) -> Option<(u32, u32, S
                     dentro = l.split_whitespace().next() == Some(salida);
                 } else if dentro {
                     let mut p = l.split_whitespace();
-                    let Some((w, h)) = p.next().and_then(res) else {
+                    let Some((w, h)) = p.next().and_then(|n| res(n.split('_').next()?)) else {
                         continue;
                     };
                     if let Some(hz) = p.find(|x| x.contains('*')) {
@@ -140,6 +214,35 @@ pub fn modo_actual(b: Backend, salida: &str, texto: &str) -> Option<(u32, u32, S
 
 fn orden_volver(b: Backend, salida: &str, (w, h, hz): &(u32, u32, String)) -> Vec<String> {
     match b {
+        Backend::Kernel => vec![],
+        Backend::Hyprland => v(&[
+            "hyprctl",
+            "keyword",
+            "monitor",
+            &format!("{salida},{w}x{h}@{hz},auto,auto"),
+        ]),
+        Backend::Niri => v(&[
+            "niri",
+            "msg",
+            "output",
+            salida,
+            "mode",
+            &format!("{w}x{h}@{hz}"),
+        ]),
+        Backend::Gnome => {
+            let mut cmd = orden_listar(b);
+            cmd.extend([salida.to_owned(), w.to_string(), h.to_string(), hz.clone()]);
+            cmd
+        }
+        Backend::Cosmic => v(&[
+            "cosmic-randr",
+            "mode",
+            salida,
+            &w.to_string(),
+            &h.to_string(),
+            "--refresh",
+            hz,
+        ]),
         Backend::Wlr => v(&[
             "wlr-randr",
             "--output",

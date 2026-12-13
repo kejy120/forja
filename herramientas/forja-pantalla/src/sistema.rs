@@ -45,25 +45,37 @@ pub fn detectar_backend(env: impl Fn(&str) -> Option<String>) -> Option<Backend>
         .unwrap_or_default()
         .to_uppercase();
     if env("WAYLAND_DISPLAY").is_some() {
-        Some(if escritorio.contains("KDE") {
-            Backend::Kde
-        } else {
-            Backend::Wlr
-        })
+        Some(
+            if escritorio.contains("HYPRLAND") || env("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+                Backend::Hyprland
+            } else if escritorio.contains("NIRI") || env("NIRI_SOCKET").is_some() {
+                Backend::Niri
+            } else if escritorio.contains("COSMIC") {
+                Backend::Cosmic
+            } else if escritorio.contains("GNOME") {
+                Backend::Gnome
+            } else if escritorio.contains("KDE") {
+                Backend::Kde
+            } else {
+                Backend::Wlr
+            },
+        )
     } else if env("DISPLAY").is_some() {
         Some(Backend::Xrandr)
     } else {
-        None
+        Some(Backend::Kernel)
     }
 }
 
 #[must_use]
 pub fn conector_valido(c: &str) -> bool {
-    !c.is_empty() && c.len() < 32 && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    c.starts_with(|x: char| x.is_ascii_alphabetic())
+        && c.len() < 32
+        && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// Conectores DRM con EDID: (nombre, ruta del edid).
-fn conectores(raiz: &Path) -> Vec<(String, PathBuf)> {
+pub fn conectores(raiz: &Path) -> Vec<(String, PathBuf)> {
     let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(raiz.join("sys/class/drm"))
         .into_iter()
         .flatten()
@@ -100,7 +112,7 @@ pub fn listar(
             edids.push((con, info));
         }
     }
-    let modos = b.map(|b| {
+    let modos = b.filter(|b| *b != Backend::Kernel).map(|b| {
         ej.leer(&modos::orden_listar(b))
             .unwrap_or_else(|e| format!("({e})"))
     });
@@ -138,39 +150,56 @@ fn param(con: &str) -> String {
     format!("drm.edid_firmware={con}:edid/forja-{con}.bin")
 }
 
-/// Quita `drm.edid_firmware=` de una lista de parámetros y añade `nuevo` si lo hay.
-#[must_use]
-pub fn con_param(linea: &str, nuevo: Option<&str>) -> String {
-    let mut t: Vec<&str> = linea
-        .split_whitespace()
-        .filter(|x| !x.starts_with("drm.edid_firmware="))
-        .collect();
-    t.extend(nuevo);
-    t.join(" ")
+// Conserva los mapas de firmware de los demás conectores en una sola opción DRM.
+fn con_param(linea: &str, con: &str, nuevo: Option<&str>) -> String {
+    if nuevo.is_none() && !linea.contains(&format!("{con}:edid/forja-{con}.bin")) {
+        return linea.to_owned();
+    }
+    let mut partes = Vec::new();
+    let mut mapas = Vec::new();
+    let video = format!("video={con}:");
+    let propio = format!("{con}:edid/forja-{con}.bin");
+    for x in linea.split_whitespace() {
+        if let Some(resto) = x.strip_prefix("drm.edid_firmware=") {
+            mapas.extend(resto.split(',').filter(|m| *m != propio));
+        } else if !x.starts_with(&video) {
+            partes.push(x);
+        }
+    }
+    let mut resultado = partes.join(" ");
+    if let Some(modo) = nuevo {
+        mapas.push(&propio);
+        resultado.push_str(&format!(" {video}{modo}"));
+    }
+    if !mapas.is_empty() {
+        resultado.push_str(" drm.edid_firmware=");
+        resultado.push_str(&mapas.join(","));
+    }
+    resultado.trim().into()
 }
 
-fn editar_cmdline(texto: &str, ruta: &str, nuevo: Option<&str>) -> String {
+fn editar_cmdline(texto: &str, ruta: &str, con: &str, nuevo: Option<&str>) -> String {
     let mut fuera: Vec<String> = Vec::new();
     for l in texto.lines() {
         let t = l.trim_start();
         let r = if ruta.ends_with("kernel/cmdline") {
-            con_param(l, nuevo)
+            con_param(l, con, nuevo)
         } else if let Some(resto) = t
             .strip_prefix("options ")
             .filter(|_| ruta.contains("loader/entries"))
         {
-            format!("options {}", con_param(resto, nuevo))
+            format!("options {}", con_param(resto, con, nuevo))
         } else if let Some((clave, resto)) = ["cmdline:", "kernel_cmdline:"]
             .iter()
             .find_map(|k| t.strip_prefix(k).map(|r| (*k, r)))
             .filter(|_| ruta.ends_with("limine.conf"))
         {
             let sangria = &l[..l.len() - t.len()];
-            format!("{sangria}{clave} {}", con_param(resto, nuevo))
+            format!("{sangria}{clave} {}", con_param(resto, con, nuevo))
         } else if let Some(resto) = t.strip_prefix("GRUB_CMDLINE_LINUX_DEFAULT=") {
             format!(
                 "GRUB_CMDLINE_LINUX_DEFAULT=\"{}\"",
-                con_param(resto.trim_matches(['"', '\'']), nuevo)
+                con_param(resto.trim_matches(['"', '\'']), con, nuevo)
             )
         } else {
             l.to_owned()
@@ -270,6 +299,7 @@ fn escribir(ruta: &Path, datos: &[u8], simular: bool, s: &mut impl Write) -> Res
 
 fn ajustar_cmdlines(
     raiz: &Path,
+    con: &str,
     nuevo: Option<&str>,
     simular: bool,
     s: &mut impl Write,
@@ -277,7 +307,7 @@ fn ajustar_cmdlines(
     let mut n = 0;
     for (nombre, ruta) in archivos_cmdline(raiz) {
         let texto = std::fs::read_to_string(&ruta)?;
-        let editado = editar_cmdline(&texto, &nombre, nuevo);
+        let editado = editar_cmdline(&texto, &nombre, con, nuevo);
         if editado != texto {
             if !simular {
                 respaldar(&ruta, s)?;
@@ -323,8 +353,10 @@ pub fn instalar_edid(
     escribir(&bin, &nuevo, simular, s)?;
     let firmware = format!("/usr/lib/firmware/edid/forja-{con}.bin");
     escribir(&mk, format!("# Generado por forja-pantalla: EDID disponible en el arranque temprano.\nFILES+=({firmware})\n").as_bytes(), simular, s)?;
-    let p = param(con);
-    let n = ajustar_cmdlines(raiz, Some(&p), simular, s)?;
+    let modo = format!("{}x{}@{:.0}", m.h[0], m.v[0], m.hz);
+    let p = format!("video={con}:{modo} {}", param(con));
+    writeln!(s, "Kernel: {p}")?;
+    let n = ajustar_cmdlines(raiz, con, Some(&modo), simular, s)?;
     escribir(
         &raiz.join(format!("etc/forja/pantalla-{con}.cmdline")),
         format!("{p}\n").as_bytes(),
@@ -344,6 +376,7 @@ pub fn instalar_edid(
 /// Errores de E/S.
 pub fn quitar_edid(raiz: &Path, con: &str, simular: bool, s: &mut impl Write) -> Result<()> {
     let (bin, mk) = rutas_edid(raiz, con);
+    ajustar_cmdlines(raiz, con, None, simular, s)?;
     for r in [
         bin,
         mk,
@@ -356,7 +389,7 @@ pub fn quitar_edid(raiz: &Path, con: &str, simular: bool, s: &mut impl Write) ->
             }
         }
     }
-    ajustar_cmdlines(raiz, None, simular, s)?;
+
     writeln!(s, "Ejecuta sudo mkinitcpio -P y reinicia.")?;
     Ok(())
 }
@@ -396,7 +429,7 @@ pub fn vrr(
                 ej.correr(&o)?;
             }
         }
-        Some(Backend::Wlr) if escritorio.contains("hyprland") => {
+        Some(Backend::Hyprland) => {
             escribir(&hogar.join(".config/hypr/forja-vrr.conf"), b"# forja-pantalla: VRR solo a pantalla completa (juegos)\nmisc {\n    vrr = 2\n}\n", simular, s)?;
             writeln!(
                 s,
@@ -412,6 +445,10 @@ pub fn vrr(
             )?;
             writeln!(s, "La config de sway debe tener `include ~/.config/sway/config.d/*`. Recarga con swaymsg reload.")?;
         }
+        Some(Backend::Gnome | Backend::Cosmic | Backend::Niri | Backend::Kernel) => writeln!(
+            s,
+            "Configura VRR desde los ajustes de pantalla de {escritorio}."
+        )?,
         Some(Backend::Xrandr) | None => {
             escribir(
                 &raiz.join("etc/X11/xorg.conf.d/20-forja-vrr.conf"),
