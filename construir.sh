@@ -37,7 +37,10 @@ if (( $# == 1 )) && [[ $1 == --sin-root ]]; then
         viejo=$HOME/.jcode/scratch/forja-nueva/cache
         [[ -d $viejo ]] && cp -a --reflink=auto "$viejo"/. "$cache"/ 2>/dev/null || true
     fi
-    podman run --rm -i --privileged -v "$PWD/iso:/perfil:ro" -v "$PWD/out-rootless:/salida" \
+    # Mitad de los núcleos y prioridad baja para no saturar el equipo (FORJA_CPUS para cambiarlo).
+    cpus=${FORJA_CPUS:-$(( $(nproc) > 1 ? $(nproc) / 2 : 1 ))}
+    nice -n 19 ionice -c 3 podman run --rm -i --privileged --cpus "$cpus" \
+        -v "$PWD/iso:/perfil:ro" -v "$PWD/out-rootless:/salida" \
         -v "$cache:/var/cache/pacman/pkg" \
         docker.io/library/archlinux:latest bash -euo pipefail <<'ARCH'
 # Varios espejos rápidos: pacman salta al siguiente si uno falla o va lento.
