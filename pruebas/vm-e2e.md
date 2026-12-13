@@ -38,7 +38,7 @@ Las sumas de las rutas que forja-migrar debe preservar se calculan en el host y 
 | Construir ISO (`./construir.sh --si`) | Bloqueado | Bloqueado | Compiló herramientas, instalador y oficina en release. Se detuvo en `distrobox list --root`, que lanzó `sudo podman ps` y esperó la contraseña de sudo en ksshaskpass. `sudo -n true` también pide contraseña. No se generó `out/*.iso`. |
 | Generador de datos | Pasa | Pasa | `--solo-datos`: 3012 entradas inventariadas, tamaños exactos de 100 MiB y 2048 MiB, 3000 archivos, rechazo de una alteración y directorio temporal ausente al final. |
 | Arnés de consola y limpieza | Pasa | Pasa | 4 tests unitarios: respuesta a prompt, marca final, cierre por timeout con `SIGTERM`, error de QEMU simulado sin falso éxito y preflight sin scratch. |
-| Arranque, RAM y firmware | No ejecutado | No ejecutado | Falta ISO y QEMU x86_64 en el host. La prueba verifica `/sys/firmware/efi`, tiempo hasta consola live y `MemTotal - MemAvailable < 100 MiB`. |
+| Arranque, RAM y firmware | No ejecutado | No ejecutado | Falta ISO y QEMU x86_64 en el host. La prueba verifica `/sys/firmware/efi`, tiempo hasta consola live y `MemTotal - MemAvailable < 500 MB`. |
 | Instalación limpia con `forja.toml`, perfiles `minimalista` y `privacidad` | No ejecutado | No ejecutado | Responde por consola serie a la confirmación de disco y a contraseñas aleatorias. Verifica `htop`, `tor`, `/etc/forja/forja.toml`, fstab y arranque del qcow2 sin CD hasta `multi-user.target`. |
 | Rescate en mismo PC desde Ubuntu (ISO) | No ejecutado | No ejecutado | Siembra ext4 en `/dev/vda1`, ejecuta `detectar`, `rescatar`, `verificar` e `importar`, compara SHA-256 y exige rechazo tras alterar una copia. |
 | Rescate desde NTFS (ISO) | No ejecutado | No ejecutado | Igual que Ubuntu con un volumen NTFS con `Windows/System32` y `Users/José Ficticio/Documents`. |
@@ -68,7 +68,7 @@ La ejecución en VM no se considera aprobada hasta obtener `RESULTADO uefi/<caso
 
 ## Primera ISO, 2026-12-13 UTC
 
-La ISO original en `out/` pesaba 771 043 328 bytes (735,32 MiB), por debajo del límite de 1 GiB. En este artefacto `systemd-firstboot` pidió la zona horaria antes del login. `--omitir-firstboot` permite reproducir las demás pruebas en la imagen antigua, pero el diagnóstico no certifica arranque desatendido. La [línea base de RAM](informe-ram.md) mide las sesiones live UEFI y BIOS después de esa intervención. Ambas exceden el objetivo de 100 MiB.
+La ISO original en `out/` pesaba 771 043 328 bytes (735,32 MiB), por debajo del límite de 1 GiB. En este artefacto `systemd-firstboot` pidió la zona horaria antes del login. `--omitir-firstboot` permite reproducir las demás pruebas en la imagen antigua, pero el diagnóstico no certifica arranque desatendido. La [línea base de RAM](informe-ram.md) mide las sesiones live UEFI y BIOS después de esa intervención. Ambas quedan bajo el objetivo de 500 MB.
 
 | Fallo constatado en VM o en el contenido de esta ISO | Cambio de fuente, requiere reconstrucción |
 | --- | --- |

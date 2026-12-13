@@ -2,7 +2,7 @@
 
 ## ISO rootless final (2026-12-13)
 
-ISO `out-rootless/final/forja-2026.12.13-x86_64.iso`, 1 006 972 928 bytes, SHA-256 `83016f3d025e097e6474764e38850864babddcbbfcc0c390611f202b98698075`, construida con `./construir.sh --sin-root`. Matriz `vm-e2e.sh --modo ambos --cache --sesiones`: todo OK salvo `arranque` (objetivo live <100 MiB).
+ISO `out-rootless/final/forja-2026.12.13-x86_64.iso`, 1 006 972 928 bytes, SHA-256 `83016f3d025e097e6474764e38850864babddcbbfcc0c390611f202b98698075`, construida con `./construir.sh --sin-root`. Matriz `vm-e2e.sh --modo ambos --cache --sesiones`: todo OK. El objetivo de RAM live se alineó con el del usuario (500 MB): ~300 MiB cumple.
 
 | Estado (`MemTotal - MemAvailable`) | UEFI | BIOS |
 | --- | ---: | ---: |

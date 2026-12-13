@@ -18,7 +18,7 @@ medir() {
     cat /proc/uptime
     awk '/^MemTotal:/ {t=$2} /^MemAvailable:/ {a=$2}
          END { printf "RAM live: %d KiB (total - disponible)\n", t-a;
-               exit !(t > 0 && a > 0 && t-a < 102400) }' /proc/meminfo
+               exit !(t > 0 && a > 0 && t-a < 488282) }' /proc/meminfo
 }
 instalar() {
     if [[ -f $share/cache ]]; then

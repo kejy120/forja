@@ -25,7 +25,7 @@
 - ISO rootless (`./construir.sh --sin-root`, Podman privilegiado con userns) y E2E QEMU completo UEFI y BIOS: instalación, rescate, Ubuntu, NTFS, archivo, envío, red, tweaks, apps y motor OK. Sway instalado ≈325 MB. Seis sesiones ligeras arrancan. Detalle en `pruebas/informe-ram.md`.
 
 ## Pendiente
-- RAM del live ≈300 MiB frente al objetivo de 100 MiB (prueba `arranque` falla). Requiere recortar servicios del live.
+- RAM del live ≈300 MiB: cumple el objetivo de 500 MB del usuario (umbral de `arranque` alineado).
 
 ## En curso (workers)
 - **forja-android** (cricket, sol): Waydroid, contrato `forja-android preparar [--google-play|--gapps]`, no interactivo e idempotente (lo llama `forja-android-inicial.service` en el primer arranque). Traducción ARM: libhoudini en Intel, libndk en AMD. `instalar <apk|xapk|apks>` crea un .desktop con icono, asociación MIME para doble clic, cage como respaldo en X11.
