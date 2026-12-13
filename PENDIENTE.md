@@ -1,4 +1,4 @@
-# Pendiente y contexto (actualizado 2026-12-12)
+# Pendiente y contexto (actualizado 2026-12-13)
 
 ## Contexto
 - Forja: distro basada en Arch (archiso, perfil `releng` recortado). No es "desde cero". Plan general en `PLAN.md`.
@@ -15,6 +15,12 @@
 - `forja-app`: busca en repo, AUR y Flatpak, y si no encuentra el programa lo instala en Distrobox.
 - `forja-tweaks`: 21 ajustes reversibles.
 - `forja-migrar`: exportación verificada con datos personales e importación adaptada al hardware.
+- `forja-drivers`: detecta GPU y CPU (lspci o /sys) y aplica controladores de Arch, multilib y servicios. Paso opcional en el instalador.
+- `forja-pantalla`: overclock de monitor con modos CVT-RB, prueba con retorno automático, EDID en firmware con `drm.edid_firmware` (copia `.forja-respaldo` del cargador y `edid --quitar` para revertir), VRR y fotogramas extra (gamescope, lsfg-vk, MangoHud).
+- `forja-widgets`: tienda de widgets eww con catálogo propio y fuente remota git verificada por SHA-256.
+- `forja-enlace`: ecosistema entre dispositivos (Syncthing, Tailscale/Headscale, KDE Connect) con guía de clientes y emparejado por QR.
+- `forja-compat`: ejecuta binarios de otras arquitecturas, Windows (VM WinApps), APK y .deb/.rpm sin Wine, y busca equivalentes nativos.
+- Calidad de esas cinco herramientas: 100/100 en seguridad, funcionalidad y estilo (`pruebas/calidad.md`, 2026-12-13).
 
 ## En curso (workers)
 - **forja-android** (cricket, sol): Waydroid, contrato `forja-android preparar [--google-play|--gapps]`, no interactivo e idempotente (lo llama `forja-android-inicial.service` en el primer arranque). Traducción ARM: libhoudini en Intel, libndk en AMD. `instalar <apk|xapk|apks>` crea un .desktop con icono, asociación MIME para doble clic, cage como respaldo en X11.
@@ -39,6 +45,12 @@ Tarea 2 `sched_42abf56e8b7d2c1002b2c5d394d0c647` (17:45): pruebas de extremo a e
 - Probar en QEMU con ISO: arranque UEFI/BIOS, RAM < 100 MB en TTY, ISO <= 1 GiB, instalación completa con clics, cambio de motor que conserve el tema, perfiles que se añaden y se quitan, envío entre dos VM y tweaks. Arnés listo: `./pruebas/vm-e2e.sh --modo ambos` (bloqueado solo por la contraseña sudo de `construir.sh`).
 - VM sin ISO hecho (e2933b9, 2026-12-13): `./pruebas/vm-e2e.sh --sin-iso --modo ambos` pasa en UEFI y BIOS el rescate desde Ubuntu 24.04 real, el rescate desde NTFS y forja-red con dos NIC y caída de una. Usa la Distrobox rootless `forja-qemu` con KVM. Detalle en `pruebas/vm-e2e.md`.
 - ISO: añadidos `ntfs-3g` y `ntfsprogs` (en Arch 2026.11 `mkntfs` y `ntfsfix` pasaron a `ntfsprogs`). También `arch-install-scripts`, `dosfstools`, `openssh` y `zstd`, que usan el instalador y forja-migrar.
+- Pendiente con ISO (requiere al usuario, `construir.sh` pide sudo):
+  - Reconstruir la ISO con las herramientas nuevas: `./construir.sh --si` lo lanza el usuario, el agente no tiene sudo.
+  - Repetir `./pruebas/vm-e2e.sh --modo ambos` con esa ISO.
+  - Medir la RAM del sistema instalado (meta < 100 MB en TTY).
+  - Probar el arranque de los 21 motores (entornos y gestores de ventanas) en el sistema instalado.
+  - Probar `forja-drivers aplicar` y `forja-pantalla edid` en hardware real.
 - Ejecutar el job de ISO en GitHub Actions (el repo todavía no tiene remoto).
 - Probar forja-red con interfaces físicas reales (en VM ya pasa) y forja-android con APK reales.
 - Fuera de alcance por ahora: IPv6 en forja-red, procesador de presentaciones (.pptx).

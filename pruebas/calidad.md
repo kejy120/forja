@@ -37,6 +37,15 @@ Seguridad sin regresión tras estas rondas: `cargo audit` y `cargo deny --locked
 * S4–S8: inspección de `Real::montar` y pruebas con `Entorno` falso, sin montar discos físicos. Ext3 y ext4 no reintentan sin `noload`. El directorio de rescate queda en 0700 y su manifiesto en 0600. Se rechazan enlaces, nombres ambiguos y programas fuera del manifiesto. La restauración comprueba los bytes antes de reemplazar el original. Los hashes detectan cambios, no autentican al autor. No importar copias de terceros. Los controles por ruta no demuestran ausencia de carreras frente a quien pueda sustituir directorios concurrentemente.
 * S10: `pruebas_rescate.rs`, `pruebas.rs` de migración y Android, `forja-red/tests/cli.rs`, `forja-calc-nucleo/tests/{archivos,motor}.rs` y `forja-texto-nucleo/src/lib.rs` cubren las regresiones. El resultado no certifica una instalación física ni puntúa funcionalidad o estilo.
 
+## Herramientas nuevas: drivers, pantalla, widgets, enlace y compat
+
+Mismos criterios S1–S10 y ejes de funcionalidad y estilo, aplicados a `forja-drivers`, `forja-pantalla`, `forja-widgets`, `forja-enlace` y `forja-compat`.
+
+| Ronda | Seguridad | Funcionalidad | Estilo | Evidencia |
+|---|---:|---:|---:|---|
+| 0 | 70/100 | 70/100 | 80/100 | S5 y S7: `forja-drivers` y `forja-pantalla` escribían con `fs::write` sobre `pacman.conf`, modprobe, firmware EDID y archivos del cargador, siguiendo enlaces y sin copia previa. `forja-widgets` usaba un temporal `.tmp` predecible para la caché. S3: `forja-compat` pasaba la ruta tal cual, así que un nombre suelto se buscaba en PATH y `-x` se leía como opción. Sin `tests/ayuda.rs` en widgets, enlace y compat. Clippy `missing_docs` con 17 errores. |
+| 1 | 100/100 | 100/100 | 100/100 | Escritura atómica con `NamedTempFile` en el mismo directorio, permisos conservados y rechazo de destinos enlazados. Copia `.forja-respaldo` exclusiva (`create_new`) de `pacman.conf` y de cada archivo del cargador antes de editarlo. `forja-pantalla edid --quitar` revierte el parámetro. Las entradas del cargador enlazadas se ignoran. `forja-compat` usa ruta absoluta y valida el nombre de `equivalente`. La fuente remota de widgets exige https o file y hash SHA-256. Las cuatro regresiones fallan con el código anterior y pasan ahora. `tests/ayuda.rs` en los cinco: cada subcomando anunciado con `--help`, opción desconocida rechazada. 41 pruebas. `cargo llvm-cov`: 85,37 % de líneas y 82,80 % de funciones en los cinco crates. `cargo fmt --check`, Clippy pedantic `-D warnings -W missing_docs` en todo el workspace, `cargo audit`, `cargo deny --locked check` y `git diff --check` limpios. `bash pruebas/verificar.sh`: salida 0, 166 pruebas. |
+
 ## Instalador: seguimiento separado
 
 * `detectar` propaga errores y ejecuta `/usr/local/bin/forja-migrar` con entorno limpio. `path_de_confianza` rechaza PATH manipulado, con pruebas.
