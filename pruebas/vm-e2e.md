@@ -39,8 +39,11 @@ Las sumas de las rutas que forja-migrar debe preservar se calculan en el host y 
 | Arnés de consola y limpieza | Pasa | Pasa | 4 tests unitarios: respuesta a prompt, marca final, cierre por timeout con `SIGTERM`, error de QEMU simulado sin falso éxito y preflight sin scratch. |
 | Arranque, RAM y firmware | No ejecutado | No ejecutado | Falta ISO y QEMU x86_64 en el host. La prueba verifica `/sys/firmware/efi`, tiempo hasta consola live y `MemTotal - MemAvailable < 100 MiB`. |
 | Instalación limpia con `forja.toml`, perfiles `minimalista` y `privacidad` | No ejecutado | No ejecutado | Responde por consola serie a la confirmación de disco y a contraseñas aleatorias. Verifica `htop`, `tor`, `/etc/forja/forja.toml`, fstab y arranque del qcow2 sin CD hasta `multi-user.target`. |
-| Rescate en mismo PC desde Ubuntu | No ejecutado | No ejecutado | Siembra ext4 en `/dev/vda1`, ejecuta `detectar`, `rescatar`, `verificar` e `importar`, compara SHA-256 y exige rechazo tras alterar una copia. |
-| Rescate desde NTFS | No ejecutado | No ejecutado | Igual que Ubuntu con un volumen NTFS con `Windows/System32` y `Users/José Ficticio/Documents`. |
+| Rescate en mismo PC desde Ubuntu (ISO) | No ejecutado | No ejecutado | Siembra ext4 en `/dev/vda1`, ejecuta `detectar`, `rescatar`, `verificar` e `importar`, compara SHA-256 y exige rechazo tras alterar una copia. |
+| Rescate desde NTFS (ISO) | No ejecutado | No ejecutado | Igual que Ubuntu con un volumen NTFS con `Windows/System32` y `Users/José Ficticio/Documents`. |
+| Sin ISO: rescate desde Ubuntu 24.04 cloud real | Pasa | Pasa | 2026-12-13, binarios con `d07fcd4`. VM Arch cloud con disco Ubuntu noble. `detectar`, `rescatar`, `verificar`, SHA-256 de 3002 archivos tras rescate e importación, y `verificar` rechaza una copia alterada. forja-app simulado (registra órdenes). Antes de `d07fcd4` fallaba: `Enlace en destino .../etc/vconsole.conf`. |
+| Sin ISO: rescate desde NTFS | Pasa | Pasa | Volumen NTFS con `mkntfs`, `Users/José Ficticio/Documents` con 2 GiB y 3000 archivos. Rescate, verificación e importación a `Documentos` con SHA-256 idénticos. |
+| Sin ISO: forja-red con dos NIC y caída | Pasa | Pasa | Dos NIC con DHCP y ruta por defecto propia. `configurar --modo respaldo` crea la tabla 30100 con ambas, tras `ip link set down` de la primera `sondear` deja solo la segunda, y `quitar` revierte. Antes de `d07fcd4` `sondear` chocaba con el cerrojo de `forja-red.timer`. |
 | Exportar e importar entre dos VM | No ejecutado | No ejecutado | Un qcow2 compartido secuencialmente. VM1 exporta, VM2 importa y compara SHA-256. |
 | Envío por red entre dos VM | No ejecutado | No ejecutado | Red privada QEMU por socket Unix. Claves de host y cliente efímeras, `StrictHostKeyChecking yes`, sin contraseña ni reenvíos. El receptor compara SHA-256. |
 | forja-red con dos NIC y caída | No ejecutado | No ejecutado | Dos NIC user-mode, modo respaldo, desconexión de la primera y `forja-red sondear`. |
@@ -54,7 +57,9 @@ Las sumas de las rutas que forja-migrar debe preservar se calculan en el host y 
 
 1. Construcción de ISO: ejecutar `./construir.sh --si </dev/null` en esta máquina. Tras las compilaciones queda esperando a sudo en `distrobox list --root --no-color`. Requiere sesión de usuario capaz de autorizar sudo, o un constructor rootless.
 2. Herramientas live posiblemente ausentes: `iso/packages.x86_64` no lista `arch-install-scripts`, `dosfstools`, `ntfs-3g`, `openssh` ni `zstd`. Con una ISO, ejecutar `command -v pacstrap arch-chroot genfstab mkfs.fat mkfs.ntfs ssh sshd zstd`. Los escenarios marcan bloqueo cuando falta un requisito, no éxito.
-3. Host de pruebas: falta `qemu-system-x86_64` y `qemu-img`, aunque `/dev/kvm` existe y tiene permisos de lectura y escritura.
+3. Host de pruebas: sin QEMU en el host, `vm-e2e.sh` usa la Distrobox rootless `forja-qemu` (`distrobox create -n forja-qemu -i docker.io/library/archlinux:latest`, dentro `sudo pacman -S qemu-full edk2-ovmf libguestfs ntfs-3g openssh`), que comparte `/dev/kvm`. Si se mata el envoltorio, la señal se reenvía al proceso interno para que limpie.
+4. Escenarios sin ISO: `./pruebas/vm-e2e.sh --sin-iso --modo ambos [--caso ubuntu|ntfs|red]`. Descarga una vez las imágenes cloud de Arch y Ubuntu a `$JCODE_SCRATCH_DIR/forja-imagenes` (solo lectura, overlays qcow2 temporales) y exige `herramientas/target/release/forja-migrar` y `forja-red`. Ejecución completa: unos 14 minutos.
+5. Arch dividió `ntfs-3g`: desde 2026.11 `mkntfs` y `ntfsfix` están en `ntfsprogs`. Si la ISO o el instalador necesitan herramientas NTFS de usuario, deben añadir `ntfsprogs`.
 
 ## Alcance
 
