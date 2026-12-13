@@ -74,6 +74,7 @@ fn formulario(t: &mut DefaultTerminal) -> Resultado<Config> {
             "enlace" => "Lista TOML de servicios: archivos, continuidad, envio, red, control, pantalla. [] para omitir.",
             "widgets" => "Lista TOML de widgets de forja-widgets, p. ej. [\"reloj\"]. [] para omitir.",
             "compat_arquitecturas" => "true / false. Ejecuta binarios ARM y otras arquitecturas (qemu-user + binfmt).",
+            "avisos_actualizaciones" => "true / false. Busca a diario actualizaciones firmadas y avisa.",
             "android" => "true / false. Apps Android (APK) como apps nativas con Waydroid.",
             "android_google_play" => "true / false. Añade Google Play a Android.",
             "telefono" => "true / false. Conecta Android e iOS: KDE Connect/GSConnect y LocalSend.",
@@ -317,7 +318,8 @@ fn respuestas(campos: &[(&str, String)]) -> Resultado<Config> {
             | "android_google_play"
             | "telefono"
             | "drivers"
-            | "compat_arquitecturas" => toml::Value::Boolean(v.parse()?),
+            | "compat_arquitecturas"
+            | "avisos_actualizaciones" => toml::Value::Boolean(v.parse()?),
             "encoger_gib" => toml::Value::Integer(v.parse()?),
             "perfiles" | "apps_libres" | "paquetes_extra" | "paquetes_excluir" | "compilar"
             | "apps_extra" | "tweaks" | "motores_extra" | "enlace" | "widgets" => {

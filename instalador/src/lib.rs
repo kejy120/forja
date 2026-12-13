@@ -6,6 +6,9 @@ pub mod mismo_pc;
 pub mod motores;
 pub mod perfiles;
 
+fn verdadero() -> bool {
+    true
+}
 fn estrategia_borrar() -> String {
     "borrar".into()
 }
@@ -75,6 +78,9 @@ pub struct Config {
     /// Activa binfmt para binarios de otras arquitecturas (forja-compat).
     #[serde(default)]
     pub compat_arquitecturas: bool,
+    /// Comprueba a diario si hay actualizaciones firmadas y avisa en el escritorio.
+    #[serde(default = "verdadero")]
+    pub avisos_actualizaciones: bool,
     #[serde(default = "estrategia_borrar")]
     pub estrategia: String,
     #[serde(default)]
@@ -516,18 +522,40 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     {
         return Err("Selección con paquetes exclusivos de x86_64");
     }
+    p.push(
+        concat!(
+            "pacman_config=$(mktemp)\ntrap 'rm -f -- \"$pacman_config\"' EXIT\n",
+            "awk '/^\\[/{omitir=($0==\"[forja]\")} !omitir' /etc/pacman.conf > \"$pacman_config\""
+        )
+        .into(),
+    );
     if pkgs.contains(&"steam") {
-        p.push("pacman_config=$(mktemp)\ntrap 'rm -f -- \"$pacman_config\"' EXIT\ncat /etc/pacman.conf > \"$pacman_config\"\nif ! pacman-conf --repo-list | grep -Fxq multilib; then printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> \"$pacman_config\"; fi".into());
-        p.push(format!(
-            "pacstrap -C \"$pacman_config\" -K /mnt {}",
-            pkgs.join(" ")
-        ));
+        p.push("if ! grep -Fxq '[multilib]' \"$pacman_config\"; then printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> \"$pacman_config\"; fi".into());
+    }
+    p.push(format!(
+        "pacstrap -C \"$pacman_config\" -K /mnt {}",
+        pkgs.join(" ")
+    ));
+    if pkgs.contains(&"steam") {
         p.push("install -m644 -- \"$pacman_config\" /mnt/etc/pacman.conf".into());
-    } else {
-        p.push(format!("pacstrap -K /mnt {}", pkgs.join(" ")));
     }
     p.extend(mismo_pc::montajes(c));
     p.push("genfstab -U /mnt > /mnt/etc/fstab".into());
+    p.push(concat!(
+        "if [ -s /usr/share/forja/pacman.conf ]; then ",
+        "install -Dm644 -t /mnt/usr/share/pacman/keyrings /usr/share/pacman/keyrings/forja.gpg /usr/share/pacman/keyrings/forja-trusted /usr/share/pacman/keyrings/forja-revoked",
+        " && { grep -Fxq '[forja]' /mnt/etc/pacman.conf || { echo; cat /usr/share/forja/pacman.conf; } >> /mnt/etc/pacman.conf; }",
+        " && arch-chroot /mnt pacman-key --populate forja",
+        " && arch-chroot /mnt pacman -Sy --needed --noconfirm forja-actualizar",
+        " || echo 'No se pudo preparar forja-actualizar. Repite después con: sudo pacman -Sy forja-actualizar' >&2; fi"
+    ).into());
+    if c.avisos_actualizaciones {
+        p.push("if [ -f /mnt/usr/lib/systemd/user/forja-actualizar-comprobar.timer ]; then arch-chroot /mnt systemctl --global enable forja-actualizar-comprobar.timer; fi".into());
+    } else {
+        p.push(
+            "install -Dm644 /dev/stdin /mnt/etc/forja/actualizaciones.conf <<< 'Avisos=no'".into(),
+        );
+    }
     p.push(format!(
         "arch-chroot /mnt ln -sf /usr/share/zoneinfo/{} /etc/localtime",
         c.zona_horaria
@@ -1030,7 +1058,7 @@ mod tests {
             "cryptsetup open",
             "mkfs.btrfs -f /dev/mapper/forja_root",
             "mount -t btrfs /dev/mapper/forja_root /mnt",
-            "pacstrap -K /mnt base linux-lts",
+            "pacstrap -C \"$pacman_config\" -K /mnt base linux-lts",
             "genfstab",
             "sd-encrypt",
             "mkinitcpio -P",

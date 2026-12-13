@@ -31,6 +31,7 @@ drivers = false
 enlace = []
 widgets = []
 compat_arquitecturas = false
+avisos_actualizaciones = true
 estrategia = "borrar"
 sistema_previo = ""
 sistema_uuid = ""
