@@ -9,6 +9,7 @@ fi
 
 preparar() {
     local bin=iso/airootfs/usr/local/bin datos=iso/airootfs/usr/share/forja
+    install -Dm644 -t iso/airootfs/usr/share/pacman/keyrings paquetes/forja-keyring/forja{.gpg,-trusted,-revoked}
     cargo build --release --locked --manifest-path herramientas/Cargo.toml --target-dir herramientas/target
     cargo build --release --locked --manifest-path instalador/Cargo.toml --target-dir instalador/target --features gui
     cargo build --release --locked --manifest-path oficina/Cargo.toml --target-dir oficina/target

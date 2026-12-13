@@ -1,0 +1,10 @@
+pkgname=forja-install
+pkgver=${VERSION:-0.1.0}
+pkgrel=1
+arch=(x86_64 aarch64)
+pkgdesc='Herramienta forja-install de Forja'
+depends=(forja-base)
+package() {
+    install -Dm755 "$BIN/$pkgname" "$pkgdir/usr/bin/$pkgname"
+    install -Dm755 "$BIN/forja-install-gui" "$pkgdir/usr/bin/forja-install-gui"
+}

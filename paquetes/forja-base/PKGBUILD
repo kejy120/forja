@@ -1,0 +1,11 @@
+pkgname=forja-base
+pkgver=${VERSION:-0.1.0}
+pkgrel=1
+arch=(any)
+pkgdesc="$(tr '\n' ' ' < "$RAIZ/NOVEDADES.md")"
+depends=(forja-keyring)
+package() {
+    local datos=$pkgdir/usr/share/forja
+    install -Dm644 -t "$datos" "$RAIZ"/{NOVEDADES.md,herramientas/forja-motor/motores.toml,paquetes/pacman.conf}
+    cp -R "$RAIZ"/{temas,perfiles,catalogo} "$datos/"
+}

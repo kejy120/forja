@@ -1,0 +1,9 @@
+pkgname=forja-android
+pkgver=${VERSION:-0.1.0}
+pkgrel=1
+arch=(x86_64 aarch64)
+pkgdesc='Herramienta forja-android de Forja'
+depends=(forja-base)
+package() {
+    install -Dm755 "$BIN/$pkgname" "$pkgdir/usr/bin/$pkgname"
+}

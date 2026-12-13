@@ -1,0 +1,9 @@
+pkgname=forja-keyring
+pkgver=${VERSION:-0.1.0}
+pkgrel=1
+arch=(any)
+pkgdesc='Herramienta forja-keyring de Forja'
+depends=()
+package() {
+    install -Dm644 -t "$pkgdir/usr/share/pacman/keyrings" "$CLAVES"/forja{.gpg,-trusted,-revoked}
+}

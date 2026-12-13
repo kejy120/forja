@@ -1,0 +1,5 @@
+[Unit]
+Description=Avisar de actualizaciones de Forja
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/forja-actualizar avisar

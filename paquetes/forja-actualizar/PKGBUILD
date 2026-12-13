@@ -1,0 +1,10 @@
+pkgname=forja-actualizar
+pkgver=${VERSION:-0.1.0}
+pkgrel=1
+arch=(x86_64 aarch64)
+pkgdesc='Herramienta forja-actualizar de Forja'
+depends=(forja-base pacman libnotify snapper fakeroot polkit)
+package() {
+    install -Dm755 "$BIN/$pkgname" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 -t "$pkgdir/usr/lib/systemd/user" "$RAIZ"/paquetes/forja-actualizar/*.{timer,service}
+}
