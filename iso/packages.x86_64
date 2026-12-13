@@ -1,13 +1,15 @@
 base
 distrobox
 linux
-linux-firmware-intel
 linux-firmware-amdgpu
+linux-firmware-intel
 linux-firmware-realtek
 mkinitcpio
 mkinitcpio-archiso
 nano
 networkmanager
+ntfs-3g
+ntfsprogs
 podman
 sudo
 syslinux

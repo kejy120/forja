@@ -36,8 +36,10 @@ Tarea 2 `sched_42abf56e8b7d2c1002b2c5d394d0c647` (17:45): pruebas de extremo a e
 - Instalador (rescate mismo PC): hecho solo USB externo (37a59da). Falta conectar `forja-migrar detectar` (hoy se escribe la partición a mano) y las estrategias reutilizar /home, espacio libre tras encoger, instalar al lado y migrar en primer arranque. Reanudar crocodile cuando dove termine detectar.
 - Correr `./pruebas/verificar.sh` completo tras integrar a todos los workers.
 - Construir la ISO real: `./construir.sh --si` (usa una Distrobox root y actualiza Arch dentro, pide permiso).
-- Probar en QEMU: arranque UEFI/BIOS, RAM < 100 MB en TTY, ISO <= 1 GiB, instalación completa con clics, cambio de motor que conserve el tema, perfiles que se añaden y se quitan.
+- Probar en QEMU con ISO: arranque UEFI/BIOS, RAM < 100 MB en TTY, ISO <= 1 GiB, instalación completa con clics, cambio de motor que conserve el tema, perfiles que se añaden y se quitan, envío entre dos VM y tweaks. Arnés listo: `./pruebas/vm-e2e.sh --modo ambos` (bloqueado solo por la contraseña sudo de `construir.sh`).
+- VM sin ISO hecho (e2933b9, 2026-12-13): `./pruebas/vm-e2e.sh --sin-iso --modo ambos` pasa en UEFI y BIOS el rescate desde Ubuntu 24.04 real, el rescate desde NTFS y forja-red con dos NIC y caída de una. Usa la Distrobox rootless `forja-qemu` con KVM. Detalle en `pruebas/vm-e2e.md`.
+- ISO: añadidos `ntfs-3g` y `ntfsprogs` (en Arch 2026.11 `mkntfs` y `ntfsfix` pasaron a `ntfsprogs`). Siguen sin estar `arch-install-scripts`, `dosfstools`, `openssh` y `zstd`: confirmar con la ISO si el instalador los necesita.
 - Ejecutar el job de ISO en GitHub Actions (el repo todavía no tiene remoto).
-- Probar forja-red con dos interfaces reales y forja-android con APK reales.
+- Probar forja-red con interfaces físicas reales (en VM ya pasa) y forja-android con APK reales.
 - Fuera de alcance por ahora: IPv6 en forja-red, procesador de presentaciones (.pptx).
 - Preguntas abiertas de `PLAN.md`: nombre final, init (systemd o runit/s6), compilar todo desde fuente o solo lo elegido.
