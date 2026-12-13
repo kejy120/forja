@@ -7,7 +7,7 @@ SHA-256 de la ISO: `a00ddd1bccba1170b09980249ab08d415a18b221adf5822275e8acd5bdde
 | Estado | UEFI | BIOS |
 | --- | ---: | ---: |
 | Live, `MemTotal - MemAvailable` | 284 536 KiB (277,87 MiB) | 279 024 KiB (272,48 MiB) |
-| Instalado, `MemTotal - MemAvailable` | Pendiente | Pendiente |
+| Instalado, `MemTotal - MemAvailable` | Bloqueado: pacstrap no terminó (podman agotó tiempo en geo.mirror.pkgbuild.com, <1 B/s) | Bloqueado: misma descarga de ~975 MiB a 0,5-1 MB/s |
 
 El live **no cumple** el objetivo estricto de menos de 100 MiB en ninguno de los firmwares. Se omitió el diálogo de `systemd-firstboot` por consola para poder medir la ISO original; el resultado no certifica arranque desatendido. Los tiempos hasta consola con esa intervención fueron 15,78 s (UEFI) y 13,31 s (BIOS).
 
