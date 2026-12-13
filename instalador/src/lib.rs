@@ -517,6 +517,11 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
     p.push(format!("arch-chroot /mnt passwd {u}"));
     p.push("arch-chroot /mnt passwd root".into());
     p.push("arch-chroot /mnt systemctl enable NetworkManager".into());
+    // Arranque rápido: nada espera a la red, timeouts cortos e initramfs zstd.
+    p.push("arch-chroot /mnt systemctl disable NetworkManager-wait-online.service".into());
+    p.push("mkdir -p /mnt/etc/systemd/system.conf.d /mnt/etc/mkinitcpio.conf.d".into());
+    p.push("printf '[Manager]\\nDefaultTimeoutStartSec=10s\\nDefaultTimeoutStopSec=10s\\n' > /mnt/etc/systemd/system.conf.d/forja-arranque.conf".into());
+    p.push("echo \"COMPRESSION='zstd'\" > /mnt/etc/mkinitcpio.conf.d/forja-compresion.conf".into());
     // Impresión sin controladores (IPP Everywhere / AirPrint) y descubrimiento mDNS.
     p.push(
         "arch-chroot /mnt systemctl enable cups.socket cups-browsed.service avahi-daemon.service"
@@ -548,6 +553,7 @@ arch-chroot /mnt useradd -M -u "$forja_uid" -g {u} -G wheel -s /usr/bin/{shell} 
         }
         "grub" => {
             p.push(if efi{"arch-chroot /mnt grub-install --target=x86_64-efi --efi-directory=/boot --removable".into()}else{format!("arch-chroot /mnt grub-install --target=i386-pc {d}")});
+            p.push("echo 'GRUB_TIMEOUT=1' >> /mnt/etc/default/grub".into());
             p.push("echo \"GRUB_CMDLINE_LINUX=\\\"$opts\\\"\" >> /mnt/etc/default/grub".into());
             p.push("arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg".into());
         }
@@ -689,6 +695,15 @@ mod tests {
         assert!(p.contains("command -v forja-drivers"));
         assert!(p.contains("forja-drivers aplicar --raiz /mnt"));
         assert!(p.find("forja-drivers aplicar").unwrap() < p.find("umount -R /mnt").unwrap());
+    }
+
+    #[test]
+    fn plantilla_arranca_rapido() {
+        let p = plan(&ejemplo()).unwrap().join("\n");
+        assert!(p.contains("systemctl disable NetworkManager-wait-online.service"));
+        assert!(p.contains("DefaultTimeoutStartSec=10s"));
+        assert!(p.contains("COMPRESSION='zstd'"));
+        assert!(p.find("forja-compresion.conf").unwrap() < p.find("mkinitcpio -P").unwrap());
     }
 
     #[test]
