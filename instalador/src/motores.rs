@@ -43,5 +43,29 @@ pub(crate) fn validar(principal: &str, extras: &[String]) -> Result<(), &'static
     {
         return Err("Motor extra desconocido o repetido");
     }
+    let elegido = |id: &str| principal == id || extras.iter().any(|m| m == id);
+    if elegido("plasma") && elegido("deepin") {
+        return Err(
+            "Plasma y Deepin no se pueden instalar juntos: kwin y deepin-kwin son incompatibles",
+        );
+    }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validar;
+
+    #[test]
+    fn evita_el_conflicto_de_kwin_antes_de_instalar() {
+        for (principal, extra) in [("deepin", "plasma"), ("plasma", "deepin")] {
+            assert!(
+                validar(principal, &[extra.into()])
+                    .unwrap_err()
+                    .contains("kwin")
+            );
+            assert!(validar(principal, &["sway".into()]).is_ok());
+        }
+        assert!(validar("sway", &["plasma".into(), "deepin".into()]).is_err());
+    }
 }

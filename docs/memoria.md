@@ -10,6 +10,8 @@ La plantilla activa `memoria-baja`: zram con zstd hasta la mitad de RAM (máximo
 
 RAM aproximada del motor y su sesión en reposo, además del sistema base. Son cifras orientativas, no mediciones verificadas para cada motor. El aviso de `memoria-baja` marca motores que por sí solos superan 500 MB. El objetivo de 500 MB del sistema completo debe comprobarse aparte. Instalar extras ocupa espacio en disco, pero no los inicia junto al principal.
 
+No combines `plasma` y `deepin`: sus paquetes `kwin` y `deepin-kwin` entran en conflicto. El instalador rechaza la selección antes de particionar.
+
 | Motor | RAM estimada | Descripción |
 | --- | ---: | --- |
 | `awesome` | 260 MB | Gestor X11 configurable con Lua |
