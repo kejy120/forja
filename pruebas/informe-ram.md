@@ -73,3 +73,9 @@ Swap:              0           0           0
     463 systemd-coredum  5936
 RAM disponible: 1726060 KiB; total - disponible: 279024 KiB
 ```
+
+## Live con escritorio (v0.2.0)
+
+2026-12-14, QEMU UEFI, 2 GiB, VGA estándar con pixman. Sway, waybar, swaybg y la ventana
+de bienvenida abiertas en reposo: `free -m` marca 416 MiB usados (1535 disponibles).
+Objetivo: 700 MB o menos. Cumple.
