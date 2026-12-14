@@ -289,8 +289,8 @@ def main():
                 with (comun / 'sumas').open('wb') as sumas:
                     subprocess.run(['bash', '-ec', 'find ligero grande "archivos pequeños" -type f -print0 | sort -z | xargs -0 sha256sum'],
                                    cwd=comun / 'ficticios', stdout=sumas, check=True)
-            fallos = int(iso.stat().st_size > 1024 ** 3)
-            print(f'ISO: {iso.stat().st_size} bytes (límite: 1 GiB)', flush=True)
+            fallos = int(iso.stat().st_size > 1536 * 1024 ** 2)
+            print(f'ISO: {iso.stat().st_size} bytes (límite: 1,5 GiB)', flush=True)
             if opts.omitir_firstboot:
                 print('Diagnóstico: la consola puede omitir prompts de firstboot.', flush=True)
             for modo in modos:

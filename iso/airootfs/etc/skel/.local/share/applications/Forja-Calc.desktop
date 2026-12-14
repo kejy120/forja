@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Forja Calc
+Exec=foot forja-calc Libro.xlsx
+Icon=x-office-spreadsheet

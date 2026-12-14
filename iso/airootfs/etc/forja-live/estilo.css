@@ -1,0 +1,6 @@
+window { background: #23262c; color: #f2e9dc; font: 14px 'DejaVu Sans'; }
+label { padding: 8px; }
+button { background: #343940; color: #f2e9dc; border: none; padding: 10px; box-shadow: none; text-shadow: none; }
+button:hover { background: #626a75; }
+#custom-instalar, #instalar { background: #ff833d; color: #17191d; font-weight: bold; }
+#instalar:hover { background: #ffc35c; }

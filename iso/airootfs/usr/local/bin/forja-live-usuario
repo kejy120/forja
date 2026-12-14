@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+if ! id forja >/dev/null 2>&1; then
+    useradd -m -s /bin/bash -G wheel forja
+    passwd -d forja
+fi

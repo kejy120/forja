@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=GParted
+Exec=forja-live-particiones
+Icon=gparted

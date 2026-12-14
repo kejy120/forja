@@ -1,0 +1,13 @@
+{
+ "modules-left": ["custom/apps", "custom/instalar", "custom/web", "custom/archivos", "custom/terminal"],
+ "modules-right": ["custom/red", "custom/bt", "custom/audio", "clock", "custom/apagar"],
+ "custom/apps": {"format":"Forja", "on-click":"rofi -show drun"},
+ "custom/instalar": {"format":"↓ Instalar Forja", "on-click":"forja-live-instalar"},
+ "custom/web": {"format":"Firefox", "on-click":"firefox"},
+ "custom/archivos": {"format":"Archivos", "on-click":"thunar"},
+ "custom/terminal": {"format":"Terminal", "on-click":"foot"},
+ "custom/red": {"format":"Red", "on-click":"foot nmtui", "on-click-right":"nm-connection-editor"},
+ "custom/bt": {"format":"BT", "on-click":"blueman-manager"},
+ "custom/audio": {"format":"Audio", "on-click":"pavucontrol"},
+ "custom/apagar": {"format":"⏻", "on-click":"systemctl poweroff"}
+}

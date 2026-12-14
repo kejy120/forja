@@ -1,0 +1,55 @@
+#!/usr/bin/python
+import subprocess
+from pathlib import Path
+import os
+import gi
+
+gi.require_version('Gtk', '3.0')
+gi.require_version('GtkLayerShell', '0.1')
+from gi.repository import Gtk, Gdk, GLib, GtkLayerShell as Layer
+
+GLib.set_prgname('forja-bienvenida')
+css = Gtk.CssProvider()
+css.load_from_path('/etc/forja-live/estilo.css')
+Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 800)
+
+
+def instalar(_):
+    subprocess.Popen(['forja-live-instalar'])
+    ventana.hide()
+
+
+def acceso():
+    boton = Gtk.Button(label='↓  Instalar Forja')
+    boton.set_name('instalar')
+    boton.connect('clicked', instalar)
+    return boton
+
+
+icono = Gtk.Window()
+Layer.init_for_window(icono)
+Layer.set_layer(icono, Layer.Layer.BOTTOM)
+for borde in (Layer.Edge.LEFT, Layer.Edge.TOP):
+    Layer.set_anchor(icono, borde, True)
+    Layer.set_margin(icono, borde, 20)
+icono.add(acceso())
+icono.show_all()
+ventana = Gtk.Window(title='Bienvenida a Forja')
+ventana.connect('delete-event', Gtk.Widget.hide_on_delete)
+caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=28)
+ventana.add(caja)
+for texto in ('<span size="xx-large" weight="bold" foreground="#ff833d">Bienvenido a Forja</span>',
+              'Explora el escritorio desde el USB sin instalar nada.',
+              '<b>Motor</b>  ·  Cambia el entorno con forja-motor.\n<b>Widgets</b>  ·  Personaliza el escritorio con forja-widgets.\n<b>Tienda</b>  ·  Descubre aplicaciones con forja-app.'):
+    etiqueta = Gtk.Label(xalign=0)
+    etiqueta.set_markup(texto)
+    caja.add(etiqueta)
+acciones = Gtk.Box(spacing=12, homogeneous=True)
+probar = Gtk.Button(label='Probar Forja')
+probar.connect('clicked', lambda _: ventana.hide())
+acciones.add(probar)
+acciones.add(acceso())
+caja.add(acciones)
+ventana.show_all()
+GLib.idle_add(lambda: Path(os.environ['XDG_RUNTIME_DIR'], 'forja-listo').touch())
+Gtk.main()

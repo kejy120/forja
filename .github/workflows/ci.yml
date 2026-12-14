@@ -50,7 +50,7 @@ jobs:
               ./construir.sh --solo-preparar
               mkarchiso -v -w work -o out iso/
             '
-      - name: Verificar límite de 1 GiB
+      - name: Verificar límite de 1,5 GiB
         run: ./pruebas/medir.sh
       - uses: actions/upload-artifact@v7
         with:

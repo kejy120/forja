@@ -31,6 +31,11 @@ file_permissions=(
     ['/usr/local/bin/forja-install-gui']='0:0:0755'
     ['/usr/local/bin/forja-calc']='0:0:0755'
     ['/usr/local/bin/forja-live-inicio']='0:0:0755'
+    ["/usr/local/bin/forja-live-usuario"]="0:0:0755"
+    ["/usr/local/bin/forja-live-instalar"]="0:0:0755"
+    ["/usr/local/bin/forja-live-particiones"]="0:0:0755"
+    ["/usr/local/bin/forja-live-bienvenida"]="0:0:0755"
+    ["/etc/sudoers.d/forja-live"]="0:0:0440"
     ['/root']='0:0:0750'
 )
 pacman_conf='pacman.conf'

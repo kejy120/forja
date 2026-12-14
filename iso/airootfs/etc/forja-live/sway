@@ -1,0 +1,11 @@
+font pango:DejaVu Sans 10
+output * bg #17191d solid_color
+input type:keyboard xkb_layout es
+client.focused #ff833d #23262c #f2e9dc #ffc35c #ff833d
+bindsym Mod4+Return exec foot
+bindsym Mod4+d exec rofi -show drun
+bindsym Mod4+q kill
+bindsym Mod4+Shift+e exec systemctl poweroff
+for_window [app_id="forja-bienvenida"] floating enable, border none, move position center
+exec waybar -c /etc/forja-live/barra -s /etc/forja-live/estilo.css
+exec /usr/local/bin/forja-live-bienvenida

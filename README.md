@@ -1,8 +1,18 @@
-# Forja · Fase 1
+# Forja Live
 
 ISO live x86_64 basada en el perfil `releng` de Arch Linux. Arranque BIOS
-(Syslinux) o UEFI (systemd-boot). La consola local y el puerto serie abren
-una sesión de root sin contraseña. Úsala solo en un entorno de confianza.
+(Syslinux) o UEFI (systemd-boot). La sesión gráfica inicia como `forja` con sudo sin
+contraseña. El puerto serie abre una consola de root. Usa la ISO solo en un
+entorno de confianza. Los cambios en la sesión live no se conservan al apagar.
+
+## Probar o instalar
+
+**Probar Forja** cierra la bienvenida y deja el escritorio Sway. Abre Forja
+para ver las aplicaciones (`Super+D`) o usa `Super+Intro` para una terminal.
+Red abre `nmtui` y el clic derecho permite editar perfiles. Para instalar más
+tarde, pulsa **Instalar Forja** en la barra o en el escritorio. Si Sway no
+arranca se intenta Cage y, como último recurso, el instalador en texto.
+Consulta `~/forja-gui.log` para diagnosticar el arranque.
 
 ## Tras aprobar la instalación
 
@@ -20,7 +30,7 @@ El constructor pide confirmación (`--si` la omite), crea o reutiliza
 `forja-build`, actualiza Arch e instala `archiso`, `qemu-full` y `edk2-ovmf`
 dentro. Distrobox comparte el directorio personal con el anfitrión.
 Empieza con `work/` vacío para evitar resultados de compilaciones anteriores.
-El medidor falla si falta la ISO o supera 1 GiB. Deja una sola ISO en `out/`
+El medidor falla si falta la ISO o supera 1,5 GiB. Deja una sola ISO en `out/`
 para arrancar QEMU con 1 GiB de RAM y sin red.
 
 Alternativa sin sudo: `./construir.sh --sin-root` requiere Podman rootless
@@ -31,8 +41,8 @@ dentro del espacio de usuarios. Solo comparte el perfil de lectura y
 Prueba con `./pruebas/vm-e2e.sh --iso out-rootless/forja-*.iso --modo ambos`
 con `JCODE_SCRATCH_DIR` definido y una sola imagen en esa carpeta.
 
-En cada arranque, espera a que la TTY esté en reposo. Ejecuta `free -m`
-(objetivo: menos de 100 en la columna de memoria usada) y `systemd-analyze`.
+Con el escritorio en reposo ejecuta `free -m` y `systemd-analyze`. El objetivo
+del live es no superar 700 MB de RAM con la bienvenida abierta.
 Apaga con `poweroff` antes de probar el otro modo. Omite `--headless` para
 usar una ventana en vez de la consola serie.
 
@@ -47,5 +57,5 @@ para compilar las dependencias de la GUI.
 GitHub Actions ejecuta `cargo fmt --check`, Clippy con `-D warnings` y el mismo
 script de pruebas al hacer push o abrir o actualizar un pull request. Otro
 job construye la ISO con archiso en un contenedor privilegiado `archlinux:latest`.
-Si `pruebas/medir.sh` confirma que no supera 1 GiB, la ISO queda disponible
+Si `pruebas/medir.sh` confirma que no supera 1,5 GiB, la ISO queda disponible
 como artefacto `forja-iso` en la ejecución del workflow.

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Instalar Forja
+Exec=forja-live-instalar
+Icon=system-software-install
