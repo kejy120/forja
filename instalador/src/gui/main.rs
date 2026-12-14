@@ -45,6 +45,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .title("Forja · Instalación guiada")
     .theme(|_: &App| Theme::Dark)
+    .subscription(App::suscripcion)
     .window_size((880., 680.))
     .run()?;
     Ok(())
@@ -60,6 +61,7 @@ struct App {
     tweaks: String,
     widgets: String,
     sistemas: Result<Vec<mismo_pc::Detectado>, String>,
+    cuadros_inicio: u32,
 }
 
 fn color_hex(texto: &str) -> Option<Color> {
@@ -72,6 +74,7 @@ fn color_hex(texto: &str) -> Option<Color> {
 }
 #[derive(Clone, Debug)]
 enum Mensaje {
+    Cuadro,
     Atras,
     Siguiente,
     Revisar,
@@ -113,6 +116,7 @@ impl App {
             paquetes_extra: "nano".into(),
             paquetes_excluir: String::new(),
             sistemas,
+            cuadros_inicio: 0,
         }
     }
     fn elegir(&mut self, v: String) {
@@ -154,7 +158,21 @@ impl App {
         }
         Task::none()
     }
+    /// Fuerza repintado los primeros cuadros: algunos compositores kiosco
+    /// (cage) muestran negro hasta el primer evento de entrada.
+    fn suscripcion(&self) -> iced::Subscription<Mensaje> {
+        if self.cuadros_inicio < 180 {
+            iced::window::frames().map(|_| Mensaje::Cuadro)
+        } else {
+            iced::Subscription::none()
+        }
+    }
+
     fn actualizar(&mut self, m: Mensaje) -> Task<Mensaje> {
+        if let Mensaje::Cuadro = m {
+            self.cuadros_inicio += 1;
+            return Task::none();
+        }
         if let Mensaje::Fin(resultado) = m {
             self.aviso = resultado
                 .err()

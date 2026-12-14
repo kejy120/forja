@@ -18,19 +18,20 @@ FORJA_ISO="$PWD/${isos[0]#$PWD/}" DIR=$dir MODO=$modo SEGURO=$seguro python3 - <
 import json, os, socket, subprocess, sys, time
 from PIL import Image
 iso, d, modo, seguro = os.environ["FORJA_ISO"], os.environ["DIR"], os.environ["MODO"], os.environ["SEGURO"] == "si"
-qmp = f"{d}/qmp.sock"
+puerto = 4400 + os.getpid() % 500
 cmd = ["podman", "exec", "forja-qemu", "qemu-system-x86_64", "-m", "2048", "-smp", "2",
        "-machine", "q35,accel=kvm:tcg", "-vga", "std", "-display", "none", "-nic", "none",
-       "-cdrom", iso, "-boot", "d", "-qmp", f"unix:{qmp},server=on,wait=off",
+       "-cdrom", iso, "-boot", "d", "-qmp", f"tcp:127.0.0.1:{puerto},server=on,wait=off",
        "-serial", f"file:{d}/serie.log"]
 if modo == "uefi":
     cmd += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd",
             "-drive", "if=pflash,format=raw,snapshot=on,file=/usr/share/edk2/x64/OVMF_VARS.4m.fd"]
 p = subprocess.Popen(cmd)
 for _ in range(100):
-    if os.path.exists(qmp): break
-    time.sleep(0.1)
-s = socket.socket(socket.AF_UNIX); s.connect(qmp); f = s.makefile("rw")
+    try:
+        s = socket.create_connection(("127.0.0.1", puerto)); break
+    except OSError: time.sleep(0.2)
+f = s.makefile("rw")
 def orden(c, **a):
     f.write(json.dumps({"execute": c, "arguments": a} if a else {"execute": c}) + "\n"); f.flush()
     while True:
@@ -57,8 +58,8 @@ while time.time() < fin:
     if frac > 0.30:
         im.save(f"{os.getcwd()}/pruebas/gui-{modo}{'-seguro' if seguro else ''}.png")
         print(f"OK GUI visible ({modo}, seguro={seguro}): {frac:.0%} píxeles no negros")
-        p.kill(); sys.exit(0)
-p.kill()
+        orden("quit") if False else None; subprocess.run(["podman","exec","forja-qemu","pkill","-f",f"tcp:127.0.0.1:{puerto}"]); p.kill(); sys.exit(0)
+im.save(f"{os.getcwd()}/pruebas/gui-fallo.png"); orden("quit") if False else None; subprocess.run(["podman","exec","forja-qemu","pkill","-f",f"tcp:127.0.0.1:{puerto}"]); p.kill()
 print(f"FALLO: sin GUI ({modo}, seguro={seguro}); máximo {mejor:.0%} no negro", file=sys.stderr)
 print(open(f"{d}/serie.log", errors="replace").read()[-3000:], file=sys.stderr)
 sys.exit(1)
