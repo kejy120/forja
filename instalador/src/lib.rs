@@ -545,6 +545,12 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if pkgs.contains(&"steam") {
         p.push("if ! grep -Fxq '[multilib]' \"$pacman_config\"; then printf '\\n[multilib]\\nInclude = /etc/pacman.d/mirrorlist\\n' >> \"$pacman_config\"; fi".into());
     }
+    // Tres intentos: la caché del live conserva lo ya descargado entre ellos.
+    p.push(concat!(
+        "function pacstrap { for intento in 1 2 3; do command pacstrap \"$@\" && return 0; ",
+        "echo \"Descarga fallida (intento $intento de 3).\" >&2; sleep $((intento * 5)); done; ",
+        "echo 'No se pudieron descargar los paquetes. Revisa la conexión y vuelve a intentarlo.' >&2; return 1; }"
+    ).into());
     p.push(format!(
         "pacstrap -C \"$pacman_config\" -K /mnt {}",
         pkgs.join(" ")
