@@ -1,0 +1,8 @@
+{"blockdevices":[
+{"path":"/dev/vda","model":"Vacío · demostración","size":"128G","type":"disk","ro":false,"mountpoints":[null]},
+{"path":"/dev/vdb","model":"Windows · demostración","size":"256G","type":"disk","ro":false,"mountpoints":[null],"pttype":"gpt","children":[
+{"path":"/dev/vdb1","type":"part","size":"1G","fstype":"vfat","label":"EFI","start":2048,"ro":false,"mountpoints":[null]},
+{"path":"/dev/vdb2","type":"part","size":"254G","fstype":"ntfs","label":"Windows","uuid":"ABCD","start":2099200,"ro":false,"mountpoints":[null]}]},
+{"path":"/dev/vdc","model":"Ubuntu · demostración","size":"128G","type":"disk","ro":false,"mountpoints":[null],"pttype":"gpt","children":[
+{"path":"/dev/vdc1","type":"part","size":"80G","fstype":"ext4","label":"Ubuntu","uuid":"1234","start":2048,"ro":false,"mountpoints":[null]}]}
+]}

@@ -62,8 +62,7 @@ con `forja-migrar verificar` antes de borrar el disco. Si el destino está en
 el disco elegido o la verificación falla, la instalación se detiene sin
 tocar nada. Tras instalar, el rescate se importa en tu nueva cuenta.
 
-Puedes continuar dejando los valores recomendados, volver a editar o, en la
-GUI, omitir los pasos restantes y revisar el plan. El disco de destino y la
+Puedes continuar con los valores recomendados y volver a editar antes de confirmar. El disco de destino y la
 confirmación del impacto siempre son obligatorios. En una instalación sin
 escritorio puedes elegir `ninguno` en motor, tema y terminal, y dejar vacía
 la selección de perfiles. La GUI también permite omitir el navegador.
@@ -71,8 +70,8 @@ la selección de perfiles. La GUI también permite omitir el navegador.
 retira de las selecciones de perfiles o extras. No se retiran los componentes
 obligatorios del sistema, ni las dependencias que resuelva Pacman.
 
-El instalador no incluye telemetría ni exige una cuenta de Forja. El sistema
-conserva acceso root local mediante la contraseña configurada al instalar.
+El instalador no incluye telemetría ni exige una cuenta de Forja. La TUI permite
+configurar una contraseña de root. La GUI bloquea root y configura sudo para tu cuenta.
 
 `migrar_desde` acepta un archivo exportado por `forja-migrar`. Usa solo copias
 de confianza y conserva el original en otro medio. El instalador comprueba
@@ -110,7 +109,7 @@ Las tres opciones que conservan particiones requieren UEFI, GPT y al menos
 cargo build --locked --features gui
 cargo test --locked --all-features
 cargo clippy --locked --all-features --all-targets -- -D warnings
-cargo run --locked --features gui --bin forja-install-gui
+cargo run --locked --features gui --bin forja-install-gui -- --simular
 ```
 
 El catálogo de motores se integra al compilar desde
@@ -123,8 +122,22 @@ Comprueba siempre el modelo, tamaño y ruta antes de confirmar.
 La GUI convierte las selecciones al mismo `Config` que la TUI. Guarda el
 navegador en `paquetes_extra` y los escritorios secundarios en `motores_extra`. El resumen
 muestra el plan sin ejecutarlo. La acción de instalar solo se habilita cuando
-escribes la ruta exacta del disco. Inicia desde una terminal para responder a
-las contraseñas.
+escribes la ruta exacta del disco. La contraseña entra por una tubería privada, no se guarda en
+el TOML ni se muestra en el plan. Si activas LUKS, también desbloquea la raíz.
+
+`--simular` usa tres discos ficticios (vacío, Windows y Ubuntu). No sondea discos,
+no inicia el instalador real y desactiva el reinicio. Sin ese argumento, el modo
+real permite instalar en un disco vacío, borrar tras verificar un rescate externo
+o usar espacio libre contiguo en GPT/UEFI. Redimensionar NTFS/ext4, reemplazar
+una partición y editar manualmente la tabla son **solo planificación**. La GUI
+no ejecuta esos planes ni los sustituye por un borrado. El diseño automático usa
+Btrfs con una instantánea inicial de solo lectura, que no sustituye un respaldo.
+
+Los seis pasos son Bienvenida, Ubicación y teclado, Disco, Tu cuenta, Personalizar
+y Resumen. Usa Tab o Mayús+Tab para los campos, F2 y las flechas para las acciones,
+Intro para elegir o avanzar, Esc para volver y RePág/AvPág para desplazarte.
+En el resumen, confirma con la ruta exacta y elige la acción de instalación.
+F3 muestra el registro. Tras finalizar, Esc regresa al escritorio live.
 
 
 ## Cambiar de escritorio

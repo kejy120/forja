@@ -40,13 +40,19 @@ struct Inventario {
 pub struct Disco {
     pub path: String,
     pub model: Option<String>,
-    pub size: String,
+    #[serde(deserialize_with = "tamano")]
+    pub size: u64,
+    pub fstype: Option<String>,
+    pub label: Option<String>,
+    pub start: Option<u64>,
+    pub uuid: Option<String>,
+    pub pttype: Option<String>,
     #[serde(rename = "type")]
     tipo: String,
     ro: bool,
     mountpoints: Vec<Option<String>>,
     #[serde(default)]
-    children: Vec<Disco>,
+    pub children: Vec<Disco>,
 }
 impl Disco {
     fn libre(&self) -> bool {
@@ -68,12 +74,26 @@ pub fn discos() -> Resultado<Vec<Disco>> {
         .args([
             "--json",
             "--tree",
+            "--bytes",
             "--output",
-            "PATH,MODEL,SIZE,TYPE,RO,MOUNTPOINTS",
+            "PATH,MODEL,SIZE,TYPE,RO,MOUNTPOINTS,FSTYPE,LABEL,START,UUID,PTTYPE",
         ])
         .output()?;
     if !salida.status.success() {
         return Err("No se pudo leer el inventario de discos".into());
     }
     analizar(&salida.stdout)
+}
+
+fn tamano<'de, D: serde::Deserializer<'de>>(de: D) -> Result<u64, D::Error> {
+    let v = serde_json::Value::deserialize(de)?;
+    if let Some(n) = v.as_u64() {
+        return Ok(n);
+    }
+    let s = v.as_str().unwrap_or_default();
+    let (n, escala) = s.strip_suffix('G').map_or((s, 1), |n| (n, 1 << 30));
+    n.parse::<u64>()
+        .ok()
+        .and_then(|n| n.checked_mul(escala))
+        .ok_or_else(|| serde::de::Error::custom("Tamaño de disco inválido"))
 }

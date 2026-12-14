@@ -4,24 +4,15 @@ use forja_install::{plan, Config};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Paso {
     Idioma,
+    Ubicacion,
     Disco,
     Usuario,
-    Motor,
-    Tema,
-    Terminal,
-    Navegador,
-    Perfiles,
-    Libres,
-    Importar,
-    Ajustes,
+    Personalizar,
     Resumen,
 }
 #[allow(clippy::enum_glob_use)]
 use Paso::*;
-pub const PASOS: [Paso; 12] = [
-    Idioma, Disco, Usuario, Motor, Tema, Terminal, Navegador, Perfiles, Libres, Importar, Ajustes,
-    Resumen,
-];
+pub const PASOS: [Paso; 6] = [Idioma, Ubicacion, Disco, Usuario, Personalizar, Resumen];
 #[derive(Clone)]
 pub struct Guia {
     pub catalogo: Catalogo,
@@ -36,6 +27,16 @@ impl Guia {
         let mut config: Config =
             toml::from_str(include_str!("../../forja.ejemplo.toml")).expect("plantilla de Forja");
         config.disco = discos.first().map(|d| d.path.clone()).unwrap_or_default();
+        config.esquema = "btrfs".into();
+        config.drivers = true;
+        config.gestos = true;
+        if let Some(zona) = std::fs::read_link("/etc/localtime").ok().and_then(|p| {
+            p.to_str()?
+                .split_once("zoneinfo/")
+                .map(|(_, zona)| zona.to_owned())
+        }) {
+            config.zona_horaria = zona;
+        }
         config.tema = if catalogo.temas.contains_key("forja") {
             "forja".into()
         } else {
@@ -69,17 +70,17 @@ impl Guia {
     }
     pub fn avanzar(&mut self) -> Result<(), &'static str> {
         match self.paso() {
-            Idioma => {}
+            Idioma | Ubicacion => {}
             Disco => {
                 if !self.discos.iter().any(|d| d.path == self.config.disco) {
                     return Err("No hay disco disponible sin montar.");
                 }
             }
             Resumen => return Err("Ya estás en el resumen"),
-            Perfiles | Ajustes => {
+            Personalizar => {
                 self.simular()?;
             }
-            _ => self.config.validar()?,
+            Usuario => self.config.validar()?,
         }
         self.indice += 1;
         Ok(())
@@ -88,6 +89,7 @@ impl Guia {
         self.confirmacion.clear();
         self.indice = self.indice.saturating_sub(1);
     }
+    #[cfg(test)]
     pub fn revisar(&mut self) -> Result<(), &'static str> {
         if !self.discos.iter().any(|d| d.path == self.config.disco) {
             return Err("No hay disco disponible sin montar.");
@@ -183,6 +185,7 @@ mod tests {
     fn bloquea_sin_destino_y_usuario_invalido() {
         let mut g = guia();
         g.avanzar().unwrap();
+        g.avanzar().unwrap();
         g.config.disco = "/dev/sda".into();
         assert!(g.avanzar().is_err());
         g.config.disco = "/dev/vda".into();
@@ -228,7 +231,7 @@ mod tests {
                 .any(|s| s == p));
         }
         g.confirmacion = g.config.disco.clone();
-        g.editar(2);
+        g.editar(3);
         assert_eq!(g.paso(), Usuario);
         g.revisar().unwrap();
         assert!(!g.confirmado());
