@@ -295,18 +295,176 @@ pub fn ejecutar_confirmado(c: &Config, confirmacion: &str) -> Resultado<()> {
         return Err("Confirmación incorrecta o sin terminal para contraseñas".into());
     }
     let script = plan(c)?.join("\n");
+    ejecutar(c, &script, None)
+}
+
+/// Preferencias privadas del asistente. La clave no se serializa ni se pasa en argv.
+#[cfg(feature = "gui")]
+pub struct Cuenta<'a> {
+    pub nombre: &'a str,
+    pub equipo: &'a str,
+    pub teclado: &'a str,
+    pub automatico: bool,
+    pub clave: &'a str,
+}
+
+/// Genera las mismas órdenes que se van a ejecutar, sin incluir secretos.
+/// # Errors
+/// Rechaza identificadores no válidos y configuraciones incompatibles.
+#[cfg(feature = "gui")]
+pub fn plan_gui(c: &Config, cuenta: &Cuenta<'_>) -> Result<Vec<String>, &'static str> {
+    let Cuenta {
+        nombre,
+        equipo,
+        teclado,
+        automatico,
+        ..
+    } = *cuenta;
+    if nombre.trim().is_empty()
+        || nombre.len() > 100
+        || nombre
+            .chars()
+            .any(|x| x.is_control() || ":,\"'".contains(x))
+    {
+        return Err("Escribe tu nombre sin comillas, comas ni dos puntos.");
+    }
+    if equipo.is_empty()
+        || equipo.len() > 63
+        || equipo.starts_with('-')
+        || equipo.ends_with('-')
+        || !equipo
+            .bytes()
+            .all(|x| x.is_ascii_alphanumeric() || x == b'-')
+    {
+        return Err("Equipo: usa letras, números y guiones interiores (máximo 63).");
+    }
+    let xkb = match teclado {
+        "la-latin1" => "latam",
+        "es" => "es",
+        "us" => "us",
+        _ => return Err("Teclado no admitido"),
+    };
+    if c.paquetes_excluir.iter().any(|p| p == "sudo") {
+        return Err("La cuenta administradora necesita sudo.");
+    }
+    let mut config = c.clone();
+    config.paquetes_extra.push("sudo".into());
+    let mut pasos = plan(&config)?;
+    let usuario = &c.usuario;
+    let posicion = pasos
+        .iter()
+        .position(|p| p == &format!("arch-chroot /mnt passwd {usuario}"))
+        .ok_or("Falta el alta de cuenta")?;
+    if pasos.get(posicion + 1).map(String::as_str) != Some("arch-chroot /mnt passwd root") {
+        return Err("Plan de cuentas incompatible");
+    }
+    pasos.splice(posicion..=posicion+1,[
+        format!("arch-chroot /mnt usermod -c '{nombre}' {usuario}"),
+        format!(r#"printf '%s:%s\n' '{usuario}' "$forja_clave" | arch-chroot /mnt chpasswd"#),
+        "unset forja_clave".into(),
+        "arch-chroot /mnt passwd -l root".into(),
+        "install -d -m755 /mnt/etc/sudoers.d && install -m440 /dev/null /mnt/etc/sudoers.d/10-forja-wheel".into(),
+        "echo '%wheel ALL=(ALL:ALL) ALL' > /mnt/etc/sudoers.d/10-forja-wheel".into(),
+        format!("echo '{equipo}' > /mnt/etc/hostname"),
+        format!("echo KEYMAP={teclado} > /mnt/etc/vconsole.conf"),
+        format!(r#"mkdir -p /mnt/etc/X11/xorg.conf.d
+cat > /mnt/etc/X11/xorg.conf.d/00-keyboard.conf <<'TECLADO'
+Section "InputClass"
+ Identifier "teclado"
+ MatchIsKeyboard "on"
+ Option "XkbLayout" "{xkb}"
+EndSection
+TECLADO"#),
+    ]);
+    pasos.insert(0, "exec 2>&1\nIFS= read -r forja_clave".into());
+    for paso in &mut pasos {
+        if paso.starts_with("cryptsetup luksFormat ") || paso.starts_with("cryptsetup open ") {
+            *paso = format!(r#"printf '%s' "$forja_clave" | {paso} --key-file - --batch-mode"#);
+        }
+    }
+    let fin = pasos
+        .iter()
+        .position(|p| p == "umount -R /mnt")
+        .ok_or("Falta el desmontaje")?;
+    if automatico {
+        let motor = crate::motores::CATALOGO
+            .get(&c.motor)
+            .ok_or("El inicio automático necesita escritorio")?;
+        pasos.insert(
+            fin,
+            format!(
+                r#"cat >> /mnt/etc/greetd/config.toml <<'INICIO'
+[initial_session]
+command = {:?}
+user = "{usuario}"
+INICIO"#,
+                motor.sesion
+            ),
+        );
+    }
+    if c.esquema == "btrfs" {
+        pasos.insert(
+            fin + usize::from(automatico),
+            "btrfs subvolume snapshot -r /mnt /mnt/.forja-inicial".into(),
+        );
+    }
+    Ok(pasos)
+}
+
+/// Instala desde la GUI con las mismas comprobaciones de rescate que la TUI.
+/// # Errors
+/// Falla antes de ejecutar si la cuenta o la confirmación no son válidas.
+#[cfg(feature = "gui")]
+pub fn ejecutar_gui(
+    c: &Config,
+    confirmacion: &str,
+    cuenta: &Cuenta<'_>,
+    registro: &std::sync::mpsc::Sender<String>,
+) -> Resultado<()> {
+    if confirmacion != c.disco
+        || cuenta.clave.chars().count() < 8
+        || cuenta.clave.len() > 512
+        || cuenta.clave.chars().any(char::is_control)
+    {
+        return Err("Confirmación o contraseña inválida".into());
+    }
+    let script = plan_gui(c, cuenta)?.join("\n");
+    ejecutar(c, &script, Some((cuenta.clave, registro)))
+}
+
+fn ejecutar(
+    c: &Config,
+    script: &str,
+    gui: Option<(&str, &std::sync::mpsc::Sender<String>)>,
+) -> Resultado<()> {
+    use std::io::{BufRead, Write};
+    use std::process::Stdio;
     comprobar_destino(c)?;
     path_de_confianza(&env::var_os("PATH").ok_or("PATH no está definido")?)?;
     let rescate = preparar(c)?;
     comprobar_destino(c)?;
-    let status = Command::new("/usr/bin/bash")
+    let mut comando = Command::new("/usr/bin/bash");
+    comando
         .env_clear()
         .env("PATH", "/usr/local/bin:/usr/bin:/usr/sbin")
         .env("HOME", "/root")
         .env("TERM", "linux")
-        .args(["-euo", "pipefail", "-c", &script, "forja-install"])
-        .arg(rescate.as_deref().unwrap_or_else(|| Path::new("")))
-        .status()?;
+        .args(["-euo", "pipefail", "-c", script, "forja-install"])
+        .arg(rescate.as_deref().unwrap_or_else(|| Path::new("")));
+    let status = if let Some((clave, registro)) = gui {
+        let mut hijo = comando
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        writeln!(hijo.stdin.take().ok_or("Falta entrada privada")?, "{clave}")?;
+        let salida = hijo.stdout.take().ok_or("Falta salida")?;
+        for linea in io::BufReader::new(salida).split(b'\n').flatten() {
+            let _ = registro.send(String::from_utf8_lossy(&linea).replace(clave, "***"));
+        }
+        hijo.wait()?
+    } else {
+        comando.status()?
+    };
     if !status.success() {
         return Err("Falló la instalación. Revisa los montajes antes de reintentar.".into());
     }
