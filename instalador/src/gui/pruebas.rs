@@ -107,20 +107,25 @@ fn seis_pasos_con_validacion_simulacion_y_confirmacion_efimera() {
     drop(a.vista());
 }
 #[test]
-fn ntfs_y_ext4_solo_se_redimensionan_en_el_plan() {
+fn ntfs_y_ext4_se_reducen_con_rescate_obligatorio() {
     for (ruta, programa) in [("/dev/vdb", "ntfsresize"), ("/dev/vdc", "resize2fs")] {
         let mut a = app();
         disco(&mut a, ruta);
         particion(&mut a, Accion::Modo(Modo::Junto));
         particion(&mut a, Accion::Liberar(32));
         drop(a.vista());
-        a.validar().unwrap();
-        let plan = a.plan_visible(&a.guia.config, &a.datos);
-        assert!(plan.contains(programa) && plan.contains("parted resizepart"));
-        assert!(!plan.contains("--zap-all"));
+        assert!(a.validar().is_err(), "sin carpeta de rescate");
+        enviar(&mut a, Mensaje::RescateDestino("/media/usb/copia".into()));
         a.simulacion = false;
-        assert!(a.validar().is_err());
-        a.simulacion = true;
+        a.validar().unwrap();
+        assert_eq!(a.guia.config.encoger_gib, 32);
+        assert_eq!(a.guia.config.rescatar_origen, a.guia.config.encoger);
+        let visible = a.plan_visible(&a.guia.config, &a.datos);
+        assert!(visible.contains("reducir liberar 32 GiB"), "{visible}");
+        let plan = a.guia.simular().unwrap();
+        assert!(plan.contains(programa) && plan.contains("forja_reducir"));
+        assert!(plan.contains("forja-migrar verificar"));
+        assert!(!plan.contains("--zap-all"));
         particion(&mut a, Accion::Liberar(999));
         assert!(a.validar().is_err());
     }
@@ -171,9 +176,12 @@ fn manual_exige_arranque_y_raiz_sin_sobreasignar() {
     assert!(a.validar().is_err());
     disco(&mut a, "/dev/vdc");
     particion(&mut a, Accion::Modo(Modo::Reemplazar));
-    a.validar().unwrap();
+    assert!(a.validar().is_err(), "sin carpeta de rescate");
+    enviar(&mut a, Mensaje::RescateDestino("/media/usb/copia".into()));
     a.simulacion = false;
-    assert!(a.validar().is_err());
+    a.validar().unwrap();
+    assert_eq!(a.guia.config.estrategia, "reemplazar");
+    assert!(a.guia.simular().unwrap().contains("forja_tabla+=(-d"));
 }
 #[test]
 fn extras_y_preferencias_avanzadas_se_conservan() {

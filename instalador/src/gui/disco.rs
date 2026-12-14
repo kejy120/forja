@@ -1,5 +1,5 @@
 use super::{catalogo::Disco, cuenta::Datos, vistas::tarjeta, App, Mensaje};
-use forja_install::{ejecucion, mismo_pc, Config};
+use forja_install::{ejecucion, mismo_pc, particiones, Config};
 use iced::{
     widget::{button, checkbox, column, container, row, slider, text, text_input, Column, Space},
     Color, Element, Length,
@@ -64,6 +64,7 @@ pub fn limpiar(c: &mut Config) {
     c.rescatar_destino.clear();
     c.encoger.clear();
     c.encoger_gib = 0;
+    c.manual.clear();
 }
 fn tamano(n: u64) -> String {
     if n < GIB {
@@ -104,11 +105,12 @@ impl Fila {
     }
 }
 impl Editor {
-    pub fn solo_plan(&self) -> bool {
+    /// Modos que modifican particiones existentes con el motor transaccional.
+    pub fn avanzado(&self) -> bool {
         matches!(self.modo, Modo::Manual | Modo::Reemplazar) || self.liberar > 0
     }
     pub fn descripcion(&self, c: &Config) -> String {
-        let mut s=format!("SIMULACIÓN · {} · sin ejecución. Antes de modificar datos: rescate externo y verificación obligatorios.\n",c.disco);
+        let mut s=format!("{} · antes de modificar datos se exige un rescate externo verificado. Cualquier comprobación fallida cancela sin escribir.\n",c.disco);
         match self.modo {
             Modo::Junto => {
                 let _ = writeln!(s, "Liberar {} GiB para Forja.", self.liberar);
@@ -307,6 +309,98 @@ impl App {
                 .into();
             }
         }
+        self.sincronizar(&d);
+    }
+    /// Traduce el editor a la configuración que ejecuta el motor de particiones.
+    fn sincronizar(&mut self, d: &Disco) {
+        let destino = std::mem::take(&mut self.guia.config.rescatar_destino);
+        let e = &self.disco;
+        let c = &mut self.guia.config;
+        c.encoger.clear();
+        c.encoger_gib = 0;
+        c.manual.clear();
+        c.rescatar_origen.clear();
+        let mut tocadas: Vec<&Disco> = Vec::new();
+        match e.modo {
+            Modo::Borrar => {
+                c.rescatar_destino = destino;
+                return;
+            }
+            Modo::Junto if e.liberar > 0 => {
+                if let Some(p) = d.children.get(e.objetivo) {
+                    if c.sistema_previo == p.path {
+                        c.encoger.clone_from(&p.path);
+                        c.encoger_gib = e.liberar;
+                        tocadas.push(p);
+                    }
+                }
+            }
+            Modo::Junto => {}
+            Modo::Reemplazar => {
+                if let Some(p) = d.children.get(e.objetivo) {
+                    c.estrategia = "reemplazar".into();
+                    c.sistema_previo.clone_from(&p.path);
+                    c.sistema_uuid = p.uuid.clone().unwrap_or_default();
+                    c.home_existente.clear();
+                    if p.fstype.is_some() {
+                        tocadas.push(p);
+                    }
+                }
+            }
+            Modo::Manual => {
+                c.estrategia = "manual".into();
+                c.sistema_previo.clear();
+                c.sistema_uuid.clear();
+                c.home_existente.clear();
+                for p in &d.children {
+                    let fila = e.filas.iter().find(|f| f.ruta == p.path);
+                    if fila.is_none_or(|f| f.formato) && p.fstype.is_some() {
+                        tocadas.push(p);
+                    }
+                    if fila.is_none() {
+                        c.manual.push(particiones::Parte {
+                            ruta: p.path.clone(),
+                            uuid: p.uuid.clone().unwrap_or_default(),
+                            quitar: true,
+                            ..particiones::Parte::default()
+                        });
+                    }
+                }
+                for f in &e.filas {
+                    let nueva = f.original == 0;
+                    let uuid = d
+                        .children
+                        .iter()
+                        .find(|p| p.path == f.ruta)
+                        .and_then(|p| p.uuid.clone())
+                        .unwrap_or_default();
+                    if f.montaje == "/" {
+                        c.luks = f.luks;
+                        c.esquema.clone_from(&f.fs);
+                    }
+                    c.manual.push(particiones::Parte {
+                        ruta: if nueva { String::new() } else { f.ruta.clone() },
+                        uuid: if nueva { String::new() } else { uuid },
+                        gib: if nueva { f.gib.parse().unwrap_or(0) } else { 0 },
+                        montaje: f.montaje.clone(),
+                        formato: f.formato,
+                        fs: f.fs.clone(),
+                        luks: f.luks,
+                        quitar: false,
+                    });
+                }
+            }
+        }
+        let sistemas = self.sistemas.as_deref().unwrap_or_default();
+        let origen = tocadas.iter().find_map(|p| {
+            sistemas
+                .iter()
+                .find(|s| s.dispositivo == p.path || s.home_separado.as_deref() == Some(&p.path))
+        });
+        if let Some(s) = origen.filter(|_| !tocadas.is_empty()) {
+            c.rescatar_origen.clone_from(&s.dispositivo);
+            c.rescatar_destino = destino;
+        }
     }
     pub fn validar_disco(&self) -> Result<(), &'static str> {
         let d = self
@@ -316,9 +410,6 @@ impl App {
         let e = &self.disco;
         if d.size < 9 * GIB + 2 * MIB {
             return Err("Se necesitan más de 9 GiB para Forja.");
-        }
-        if e.solo_plan() && !self.simulacion {
-            return Err("Esta distribución solo se puede planificar con --simular. No se modificará el disco.");
         }
         match e.modo {
             Modo::Borrar if d.ocupado() => {
@@ -347,31 +438,46 @@ impl App {
                     .ok_or("Selecciona una partición.")?;
                 if p.start.is_none()
                     || p.uuid.as_deref().is_none_or(str::is_empty)
-                    || !matches!(p.fstype.as_deref(), Some("ntfs" | "ext4"))
+                    || !matches!(p.fstype.as_deref(), Some("ntfs" | "ext4" | "btrfs"))
                     || !(10..=p.maximo()).contains(&e.liberar)
                 {
-                    return Err("Reduce NTFS o ext4 al menos 10 GiB y conserva al menos 8 GiB.");
+                    return Err(
+                        "Reduce NTFS, ext4 o btrfs al menos 10 GiB y conserva al menos 8 GiB.",
+                    );
+                }
+                if self.sistema(p).is_none() {
+                    return Err(
+                        "Solo se reduce la partición de un sistema detectado, con rescate.",
+                    );
                 }
             }
             Modo::Reemplazar => {
-                if d.children.get(e.objetivo).is_none_or(|p| p.size < 10 * GIB) {
-                    return Err("Selecciona una partición de al menos 10 GiB.");
+                let p = d
+                    .children
+                    .get(e.objetivo)
+                    .filter(|p| p.size >= 10 * GIB)
+                    .ok_or("Selecciona una partición de al menos 10 GiB.")?;
+                if p.fstype.is_some() && self.sistema(p).is_none() {
+                    return Err("Esa partición tiene datos sin un sistema detectado que rescatar.");
                 }
             }
             Modo::Manual => e.validar_manual(d)?,
             Modo::Borrar => (),
         }
-        if !e.solo_plan() {
-            mismo_pc::validar(c)?;
+        if e.avanzado() && c.rescata() && !c.rescatar_destino.starts_with('/') {
+            return Err("Indica la carpeta vacía del USB externo para el rescate.");
         }
+        mismo_pc::validar(c)?;
         Ok(())
     }
     pub fn plan_visible(&self, c: &Config, datos: &Datos) -> String {
-        if !self.disco.solo_plan() {
-            return ejecucion::plan_gui(c, &datos.cuenta(self.teclado))
-                .map_or_else(String::from, |p| p.join("\n"));
+        let real = ejecucion::plan_gui(c, &datos.cuenta(self.teclado))
+            .map_or_else(String::from, |p| p.join("\n"));
+        if !self.disco.avanzado() {
+            return real;
         }
         let mut s = self.disco.descripcion(c);
+        s.push_str(&particiones::resumen(c));
         if let Some(d) = self.destino() {
             if self.disco.modo == Modo::Manual {
                 for p in &d.children {
@@ -392,10 +498,12 @@ impl App {
                     } else {
                         let _=writeln!(s,"2. e2fsck -f {} · comprobar mínimo con resize2fs -P y reducir con resize2fs {} {}M",p.path,p.path,margen/MIB);
                     }
-                    let _=writeln!(s,"3. Verificar reducción antes de parted resizepart · {} · inicio fijo {inicio} B · último byte {fin} B.\n4. Comprobar volumen y reservar 1 GiB para EFI y el resto para Forja.",p.path);
+                    let _=writeln!(s,"3. Verificar reducción antes de sfdisk · {} · inicio fijo {inicio} B · último byte {fin} B.\n4. Comprobar volumen y reservar 1 GiB para EFI y el resto para Forja.",p.path);
                 }
             }
         }
+        s.push('\n');
+        s.push_str(&real);
         s
     }
     fn tramos(&self, d: &Disco, despues: bool) -> Vec<(String, u64, Color)> {
@@ -618,9 +726,10 @@ impl App {
             }
             Modo::Junto => {
                 if let Some(p) = d.children.get(e.objetivo).filter(|p| {
-                    p.maximo() >= 10 && matches!(p.fstype.as_deref(), Some("ntfs" | "ext4"))
+                    p.maximo() >= 10
+                        && matches!(p.fstype.as_deref(), Some("ntfs" | "ext4" | "btrfs"))
                 }) {
-                    cuerpo=cuerpo.push(text(format!("Liberar {} GiB · 0 usa espacio disponible · redimensionar solo en simulación",e.liberar))).push(slider(0..=p.maximo(),e.liberar,|v|mensaje(Accion::Liberar(v))));
+                    cuerpo=cuerpo.push(text(format!("Liberar {} GiB · 0 usa espacio disponible · se reduce primero el sistema de archivos",e.liberar))).push(slider(0..=p.maximo(),e.liberar,|v|mensaje(Accion::Liberar(v))));
                 }
             }
             Modo::Manual => {
@@ -659,11 +768,23 @@ impl App {
             }
             Modo::Reemplazar => (),
         }
+        if e.avanzado() && !c.rescatar_origen.is_empty() {
+            cuerpo = cuerpo
+                .push(text(format!(
+                    "Rescate obligatorio de {} antes de tocarlo. Se verifica antes de escribir.",
+                    c.rescatar_origen
+                )))
+                .push(
+                    text_input("Carpeta vacía del USB externo", &c.rescatar_destino)
+                        .on_input(Mensaje::RescateDestino)
+                        .padding(10),
+                );
+        }
         cuerpo
             .push(text("Después · previsión").size(21))
             .push(self.barra(d, true))
-            .push(text(if e.solo_plan() {
-                "Solo planificación. No se admite ejecutar este diseño."
+            .push(text(if e.avanzado() {
+                "Se mostrará el plan completo y se pedirá confirmación escrita antes de escribir."
             } else {
                 "Btrfs con instantánea inicial de solo lectura."
             }))

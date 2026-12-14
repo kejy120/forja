@@ -167,16 +167,29 @@ pub fn validar(c: &Config) -> Result<(), &'static str> {
                 return Err("reutilizar_home necesita la partición /home existente");
             }
         }
-        "espacio_libre" => {}
+        "espacio_libre" | "manual" => {}
+        "reemplazar" => {
+            if !previo {
+                return Err("reemplazar necesita la partición a sustituir");
+            }
+        }
         "al_lado" => {
             if !previo {
                 return Err("al_lado necesita el sistema previo a migrar");
             }
         }
-        _ => return Err("estrategia: borrar, reutilizar_home, espacio_libre o al_lado"),
+        _ => {
+            return Err(
+                "estrategia: borrar, reutilizar_home, espacio_libre, al_lado, reemplazar o manual",
+            )
+        }
     }
-    if !c.encoger.is_empty() || c.encoger_gib != 0 {
-        return Err("El instalador no encoge particiones. Libera el espacio antes de instalar.");
+    if crate::particiones::activo(c) {
+        return crate::particiones::validar(c);
+    }
+    crate::particiones::validar(c)?;
+    if c.encoger_gib != 0 {
+        return Err("encoger_gib necesita encoger");
     }
     if c.estrategia != "borrar" && (c.luks || c.firmware != "uefi" || c.rescata()) {
         return Err(
@@ -384,7 +397,7 @@ mod pruebas {
         );
         assert!(s.contains("efibootmgr --create --disk /dev/vda --part \"$a\" --label Forja"));
         c.encoger_gib = 100;
-        assert!(c.validar().unwrap_err().contains("no encoge"));
+        assert!(c.validar().unwrap_err().contains("necesita encoger"));
     }
 
     #[test]

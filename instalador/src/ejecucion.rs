@@ -115,6 +115,7 @@ fn comprobar_usb(disco: &str, destino: &Path) -> Resultado<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)] // Comprobaciones previas en orden estricto.
 fn preparar(c: &Config) -> Resultado<Option<PathBuf>> {
     let partes = particiones(&c.disco)?;
     if c.estrategia == "borrar" && !c.rescata() {
@@ -161,19 +162,37 @@ fn preparar(c: &Config) -> Resultado<Option<PathBuf>> {
             return Err("El /home debe ser una partición desmontada con escritura".into());
         }
     }
-    if c.estrategia != "borrar" {
+    if c.estrategia != "borrar" && !c.rescata() {
         return Ok(None);
     }
     if c.rescatar_origen != *origen || sistema.uuid.is_empty() {
         return Err("El rescate no coincide con el sistema que se quiere borrar".into());
     }
-    comprobar_cobertura(&partes, sistema)?;
-    if detectados.iter().any(|otro| {
-        otro.dispositivo != *origen
-            && partes.iter().any(|p| {
-                p.path == otro.dispositivo || otro.home_separado.as_deref() == Some(&p.path)
-            })
-    }) {
+    if c.estrategia == "borrar" {
+        comprobar_cobertura(&partes, sistema)?;
+    } else {
+        let cubiertas = [Some(origen), sistema.home_separado.as_ref()];
+        if let Some(fuera) = crate::particiones::tocadas_con_datos(c)
+            .iter()
+            .find(|r| !cubiertas.contains(&Some(*r)))
+        {
+            return Err(format!(
+                "{fuera} tiene datos fuera del rescate; no se modificará el disco"
+            )
+            .into());
+        }
+        if !partes.iter().any(|p| p.path == *origen) {
+            return Err("El origen del rescate no está en el disco elegido".into());
+        }
+    }
+    if c.estrategia == "borrar"
+        && detectados.iter().any(|otro| {
+            otro.dispositivo != *origen
+                && partes.iter().any(|p| {
+                    p.path == otro.dispositivo || otro.home_separado.as_deref() == Some(&p.path)
+                })
+        })
+    {
         return Err("El disco contiene otro sistema o su /home; no se borrará".into());
     }
     let destino = Path::new(&c.rescatar_destino).canonicalize()?;

@@ -247,8 +247,8 @@ impl App {
                 .spacing(15),
             );
         }
-        let impacto = if self.disco.solo_plan() {
-            self.disco.descripcion(c)
+        let impacto = if self.disco.avanzado() {
+            self.disco.descripcion(c) + &forja_install::particiones::resumen(c)
         } else {
             mismo_pc::impacto(c)
         };

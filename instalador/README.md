@@ -128,9 +128,14 @@ el TOML ni se muestra en el plan. Si activas LUKS, también desbloquea la raíz.
 `--simular` usa tres discos ficticios (vacío, Windows y Ubuntu). No sondea discos,
 no inicia el instalador real y desactiva el reinicio. Sin ese argumento, el modo
 real permite instalar en un disco vacío, borrar tras verificar un rescate externo
-o usar espacio libre contiguo en GPT/UEFI. Redimensionar NTFS/ext4, reemplazar
-una partición y editar manualmente la tabla son **solo planificación**. La GUI
-no ejecuta esos planes ni los sustituye por un borrado. El diseño automático usa
+o usar espacio libre contiguo en GPT/UEFI. También ejecuta, solo en GPT/UEFI,
+reducir NTFS/ext4/Btrfs (Junto), reemplazar una partición y la tabla manual
+(`[[manual]]` en el TOML). Estos modos exigen un rescate verificado de cada
+partición con datos que se toque. El guion (`src/particiones.rs`) hace primero una
+fase de solo lectura: UUID, BitLocker, hibernación, `ntfsresize --no-action`,
+`e2fsck -fn`, mínimo de Btrfs y ensayo de la tabla con `sgdisk -P`. Si algo falla,
+sale sin tocar el disco. El banco `pruebas/vm/particiones.py` lo prueba en QEMU
+con discos desechables. El diseño automático usa
 Btrfs con una instantánea inicial de solo lectura, que no sustituye un respaldo.
 
 Los seis pasos son Bienvenida, Ubicación y teclado, Disco, Tu cuenta, Personalizar

@@ -4,6 +4,7 @@ pub mod aplicaciones;
 pub mod ejecucion;
 pub mod mismo_pc;
 pub mod motores;
+pub mod particiones;
 pub mod perfiles;
 
 fn verdadero() -> bool {
@@ -93,6 +94,9 @@ pub struct Config {
     pub encoger: String,
     #[serde(default)]
     pub encoger_gib: u32,
+    /// Tabla para estrategia = "manual".
+    #[serde(default)]
+    pub manual: Vec<particiones::Parte>,
     pub cflags: String,
 }
 
@@ -387,7 +391,13 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
     if !c.sistema_previo.is_empty() && !c.sistema_uuid.is_empty() {
         p.push(format!("[[ $(blkid -s UUID -o value {}) == {} ]] || {{ echo 'El UUID del origen cambió. No se modificó el disco.' >&2; exit 1; }}", c.sistema_previo, cita_shell(&c.sistema_uuid)));
     }
-    let (ordenes, boot, part) = mismo_pc::particionado(c, layout, &boot, &part);
+    let (ordenes, boot, part, formatear_boot) = if particiones::activo(c) {
+        let x = particiones::plan(c)?;
+        (x.ordenes, x.boot, x.raiz, x.formatear_boot)
+    } else {
+        let (o, b, r) = mismo_pc::particionado(c, layout, &boot, &part);
+        (o, b, r, true)
+    };
     p.extend(ordenes);
     let (root, opts) = if c.luks {
         p.push(format!("cryptsetup luksFormat --type luks2 {part}"));
@@ -415,14 +425,17 @@ pub fn plan(c: &Config) -> Result<Vec<String>, &'static str> {
         x => x,
     };
     p.push(format!("mkfs.{} {force} {root}", c.esquema));
-    p.push(if efi {
-        format!("mkfs.fat -F 32 {boot}")
-    } else {
-        format!("mkfs.ext4 -F {boot}")
-    });
+    if formatear_boot {
+        p.push(if efi {
+            format!("mkfs.fat -F 32 {boot}")
+        } else {
+            format!("mkfs.ext4 -F {boot}")
+        });
+    }
     p.push(format!("mount -t {} {root} /mnt", c.esquema));
     let boot_fs = if efi { "vfat" } else { "ext4" };
     p.push(format!("mount -t {boot_fs} --mkdir {boot} /mnt/boot"));
+    p.extend(particiones::montajes(c));
     let mut pkgs = vec![
         "base",
         k,
