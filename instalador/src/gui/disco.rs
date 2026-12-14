@@ -345,7 +345,9 @@ impl App {
                     .children
                     .get(e.objetivo)
                     .ok_or("Selecciona una partición.")?;
-                if !matches!(p.fstype.as_deref(), Some("ntfs" | "ext4"))
+                if p.start.is_none()
+                    || p.uuid.as_deref().is_none_or(str::is_empty)
+                    || !matches!(p.fstype.as_deref(), Some("ntfs" | "ext4"))
                     || !(10..=p.maximo()).contains(&e.liberar)
                 {
                     return Err("Reduce NTFS o ext4 al menos 10 GiB y conserva al menos 8 GiB.");
@@ -381,12 +383,16 @@ impl App {
                 let _ = writeln!(s, "{} · {}", self.detalle(p), c.esquema);
                 if self.disco.liberar > 0 {
                     let destino = p.size.saturating_sub(u64::from(self.disco.liberar) * GIB);
-                    let fs = if p.fstype.as_deref() == Some("ntfs") {
-                        "ntfsresize --no-action y ntfsresize"
+                    let inicio = p.start.unwrap_or_default().saturating_mul(512);
+                    let fin = inicio.saturating_add(destino).saturating_sub(1);
+                    let margen = destino.saturating_sub(MIB);
+                    let _=writeln!(s,"1. forja-migrar verificar <copia externa> · exigir UUID {} y volumen desmontado. Cancelar ante cualquier error.",p.uuid.as_deref().unwrap_or("desconocido"));
+                    if p.fstype.as_deref() == Some("ntfs") {
+                        let _=writeln!(s,"2. ntfsresize --no-action --size {margen} {} · solo si está limpio, no hibernado y cabe: ntfsresize --size {margen} {}",p.path,p.path);
                     } else {
-                        "e2fsck y resize2fs"
-                    };
-                    let _=write!(s,"Comprobar mínimo admisible y estado del volumen → {fs} por debajo de {} → parted resizepart (conservar inicio) → comprobar volumen → crear EFI y raíz en el espacio liberado.",tamano(destino));
+                        let _=writeln!(s,"2. e2fsck -f {} · comprobar mínimo con resize2fs -P y reducir con resize2fs {} {}M",p.path,p.path,margen/MIB);
+                    }
+                    let _=writeln!(s,"3. Verificar reducción antes de parted resizepart · {} · inicio fijo {inicio} B · último byte {fin} B.\n4. Comprobar volumen y reservar 1 GiB para EFI y el resto para Forja.",p.path);
                 }
             }
         }

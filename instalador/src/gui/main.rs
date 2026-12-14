@@ -30,7 +30,11 @@ const TITULOS: [&str; PASOS.len()] = [
     "Resumen e instalación",
 ];
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let simular = std::env::args().any(|arg| arg == "--simular");
+    let simular = match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
+        [] => false,
+        [arg] if arg == "--simular" => true,
+        _ => return Err("Uso: forja-install-gui [--simular]".into()),
+    };
     let base = perfiles::raiz();
     let mut guia = Guia::nueva(
         Catalogo::leer(&base)?,
@@ -67,6 +71,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         )
     })
+    .exit_on_close_request(false)
     .subscription(App::suscripcion)
     .window_size((1024., 720.))
     .run()?;
@@ -246,7 +251,10 @@ impl App {
     /// Fuerza repintado los primeros cuadros: algunos compositores kiosco
     /// (cage) muestran negro hasta el primer evento de entrada.
     fn suscripcion(&self) -> iced::Subscription<Mensaje> {
-        let teclas = iced::keyboard::listen().map(Mensaje::Tecla);
+        let teclas = iced::Subscription::batch([
+            iced::keyboard::listen().map(Mensaje::Tecla),
+            iced::window::close_requests().map(|_| Mensaje::Probar),
+        ]);
         if self.cuadros_inicio < 180 || self.bloqueado && self.fin.is_none() {
             iced::Subscription::batch([teclas, iced::window::frames().map(|_| Mensaje::Cuadro)])
         } else {
