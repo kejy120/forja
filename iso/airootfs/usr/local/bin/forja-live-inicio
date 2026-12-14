@@ -2,8 +2,8 @@
 # Arranque del instalador gráfico en tty1 con respaldo a la TUI.
 log=$HOME/forja-gui.log
 export XKB_DEFAULT_LAYOUT=${XKB_DEFAULT_LAYOUT:-es}
-# Sin aceleración (nomodeset, VM sin GPU): renderizado por software.
-if grep -qw nomodeset /proc/cmdline || [[ ! -e /dev/dri/card0 && ! -e /dev/dri/card1 ]]; then
+# Sin aceleración (nomodeset, VM o sin GPU): renderizado por software.
+if grep -qw nomodeset /proc/cmdline || systemd-detect-virt -q || [[ ! -e /dev/dri/card0 && ! -e /dev/dri/card1 ]]; then
     export WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 WLR_NO_HARDWARE_CURSORS=1
 fi
 export WLR_RENDERER_ALLOW_SOFTWARE=1 ICED_BACKEND=tiny-skia

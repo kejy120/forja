@@ -65,3 +65,6 @@ xorg-xwayland
 python-gobject
 gtk3
 gtk-layer-shell
+btrfs-progs
+e2fsprogs
+cryptsetup

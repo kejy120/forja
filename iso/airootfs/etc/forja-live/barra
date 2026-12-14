@@ -16,56 +16,56 @@
  "custom/apps": {
   "format": "{}",
   "on-click": "rofi -show drun",
-  "exec": "echo \"Forja\"",
+  "exec": "printf '%s\\n' 'Forja'",
   "interval": "once"
  },
  "custom/instalar": {
   "format": "{}",
   "on-click": "forja-live-instalar",
-  "exec": "echo \"\\u2193 Instalar Forja\"",
+  "exec": "printf '%s\\n' '↓ Instalar Forja'",
   "interval": "once"
  },
  "custom/web": {
   "format": "{}",
   "on-click": "firefox",
-  "exec": "echo \"Firefox\"",
+  "exec": "printf '%s\\n' 'Firefox'",
   "interval": "once"
  },
  "custom/archivos": {
   "format": "{}",
   "on-click": "thunar",
-  "exec": "echo \"Archivos\"",
+  "exec": "printf '%s\\n' 'Archivos'",
   "interval": "once"
  },
  "custom/terminal": {
   "format": "{}",
   "on-click": "foot",
-  "exec": "echo \"Terminal\"",
+  "exec": "printf '%s\\n' 'Terminal'",
   "interval": "once"
  },
  "custom/red": {
   "format": "{}",
   "on-click": "foot nmtui",
   "on-click-right": "nm-connection-editor",
-  "exec": "echo \"Red\"",
+  "exec": "printf '%s\\n' 'Red'",
   "interval": "once"
  },
  "custom/bt": {
   "format": "{}",
   "on-click": "blueman-manager",
-  "exec": "echo \"BT\"",
+  "exec": "printf '%s\\n' 'BT'",
   "interval": "once"
  },
  "custom/audio": {
   "format": "{}",
   "on-click": "pavucontrol",
-  "exec": "echo \"Audio\"",
+  "exec": "printf '%s\\n' 'Audio'",
   "interval": "once"
  },
  "custom/apagar": {
   "format": "{}",
   "on-click": "systemctl poweroff",
-  "exec": "echo \"\\u23fb\"",
+  "exec": "printf '%s\\n' '⏻'",
   "interval": "once"
  },
  "height": 34
