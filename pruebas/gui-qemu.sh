@@ -74,6 +74,9 @@ def clic(x, y):
         orden("input-send-event", events=[{"type":"btn", "data":{"down":estado,"button":"left"}}])
         time.sleep(0.2)
 
+def apagar():
+    subprocess.run(["podman","exec","forja-qemu","pkill","-f",f"tcp:127.0.0.1:{puerto},"]); p.kill()
+
 sufijo = modo + ("-seguro" if seguro else "")
 fin = time.time() + 150
 while time.time() < fin:
@@ -101,10 +104,10 @@ while time.time() < fin:
         if gui != im and "GUI_OK" in consola("pgrep -x forja-install-g >/dev/null && echo GUI''_OK"):
             gui.save(f"pruebas/gui-{sufijo}.png")
             print(f"OK bienvenida e instalador ({sufijo})")
-            sys.exit(0)
+            apagar(); sys.exit(0)
     im = gui
     break
 im.save(f"pruebas/gui-fallo-{sufijo}.png")
 print(consola("SYSTEMD_PAGER= systemctl status getty@tty1 --no-pager | tail -5; tail -40 /home/forja/forja-gui.log")[-2800:], file=sys.stderr)
-sys.exit(1)
+apagar(); sys.exit(1)
 PY
