@@ -1,6 +1,6 @@
 use super::{
-    ensure, etc, fs, nombre, permitido, seguro, Context, Ejecutar, Inventario, Opciones, Path,
-    PathBuf, Result, Rutas,
+    ensure, etc, fs, nombre, seguro, Context, Ejecutar, Inventario, Opciones, Path, PathBuf,
+    Result, Rutas,
 };
 use std::collections::BTreeMap;
 type Archivos = BTreeMap<PathBuf, PathBuf>;
@@ -51,16 +51,7 @@ fn recorrer(
             || (rel.components().count() == 1
                 && rel.to_string_lossy().starts_with('.')
                 && !entrada.file_type()?.is_dir());
-        if !permitido(&rel)
-            || o.excluir.iter().any(|g| {
-                g.matches_path(&rel)
-                    || g.matches_path(&id)
-                    || g.matches_path(&entrada.path())
-                    || g.matches_path(Path::new(&entrada.file_name()))
-            })
-        {
-            continue;
-        }
+        let aceptar = o.reglas.acepta(&id, &rel, &entrada.path());
         if (o.sin_datos || o.solo_config)
             && (!config
                 || [
@@ -80,7 +71,12 @@ fn recorrer(
         }
         let tipo = entrada.file_type()?;
         if tipo.is_file() || tipo.is_dir() {
-            a.insert(id, entrada.path());
+            if tipo.is_file() {
+                i.plan.sumar(&id, entrada.metadata()?.len(), aceptar);
+            }
+            if aceptar {
+                a.insert(id, entrada.path());
+            }
             if tipo.is_dir() {
                 recorrer(base, prefijo, &rel, a, i, o)?;
             }
@@ -111,18 +107,14 @@ pub fn recoger(
             let entrada = entrada?;
             if entrada.file_type()?.is_dir() {
                 let prefijo = Path::new("home").join(entrada.file_name());
-                if !opciones.excluir.iter().any(|patron| {
-                    patron.matches_path(&prefijo) || patron.matches_path(&entrada.path())
-                }) {
-                    recorrer(
-                        &entrada.path(),
-                        &prefijo,
-                        Path::new(""),
-                        &mut archivos,
-                        &mut inventario,
-                        opciones,
-                    )?;
-                }
+                recorrer(
+                    &entrada.path(),
+                    &prefijo,
+                    Path::new(""),
+                    &mut archivos,
+                    &mut inventario,
+                    opciones,
+                )?;
             }
         }
     }
@@ -141,6 +133,33 @@ pub fn recoger(
         inventario.solo_config = true;
         return Ok((inventario, archivos));
     }
+    if !opciones.solo_config && !opciones.sin_datos {
+        inventario.plan.medir_descartados_linux(&rutas.sistema);
+        for ruta in [
+            "srv",
+            "opt",
+            "usr/local",
+            "var/spool/cron",
+            "etc/NetworkManager/system-connections",
+            "etc/iwd",
+            "etc/cups",
+            "etc/cron.d",
+        ] {
+            let Ok(base) = seguro(&rutas.sistema, Path::new(ruta)) else {
+                continue;
+            };
+            if base.is_dir() {
+                recorrer(
+                    &base,
+                    &Path::new("sistema").join(ruta),
+                    Path::new(""),
+                    &mut archivos,
+                    &mut inventario,
+                    opciones,
+                )?;
+            }
+        }
+    }
     for (id, base, ruta) in [
         ("tema", &rutas.forja, ".config/forja/tema"),
         ("perfiles", &rutas.forja, "var/lib/forja/perfiles.toml"),
@@ -154,11 +173,11 @@ pub fn recoger(
             if src.is_file()
                 && !src.starts_with(&hogares)
                 && !archivos.values().any(|valor| valor == &src)
-                && !opciones
-                    .excluir
-                    .iter()
-                    .any(|patron| patron.matches_path(Path::new(ruta)))
+                && opciones.reglas.acepta(Path::new(id), Path::new(ruta), &src)
             {
+                inventario
+                    .plan
+                    .sumar(Path::new(ruta), src.metadata()?.len(), true);
                 archivos.insert(id.into(), src);
             }
         }
@@ -188,12 +207,16 @@ pub fn recoger(
             };
             let ruta = Path::new(ruta);
             if etc(ruta)
-                && !opciones.excluir.iter().any(|patron| {
-                    patron.matches_path(ruta) || patron.matches_path(&rutas.sistema.join(ruta))
-                })
+                && opciones
+                    .reglas
+                    .acepta(ruta, ruta, &rutas.sistema.join(ruta))
             {
                 if let Ok(src) = seguro(&rutas.sistema, ruta) {
                     if src.is_file() {
+                        if archivos.contains_key(&Path::new("sistema").join(ruta)) {
+                            continue;
+                        }
+                        inventario.plan.sumar(ruta, src.metadata()?.len(), true);
                         archivos.insert(ruta.into(), src);
                         continue;
                     }

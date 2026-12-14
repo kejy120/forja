@@ -3,7 +3,10 @@
 //! API de rescate para migrar en el mismo equipo durante la instalación.
 //!
 //! Nunca formatea: el instalador solo puede pedir [`autorizar_formateo`], que exige una copia verificada.
+mod paquetes;
+mod plan;
 use anyhow::{bail, ensure, Context, Result};
+pub use plan::{analizar, analizar_con, permitido, Categoria, Plan, Reglas};
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
@@ -290,6 +293,7 @@ fn clasificar(raiz: &Path) -> Option<Tipo> {
     {
         return Some(Tipo::Windows {
             usuarios: hijo(raiz, "Users")
+                .or_else(|| hijo(raiz, "Usuarios"))
                 .map(|u| usuarios(&u, NO_USUARIOS))
                 .unwrap_or_default(),
         });
@@ -419,6 +423,12 @@ pub fn detectar(json: bool) -> Result<()> {
 }
 
 const WINDOWS: &[(&str, &str)] = &[
+    ("Documentos", "Documentos"),
+    ("Imágenes", "Imágenes"),
+    ("Escritorio", "Escritorio"),
+    ("Saved Games", "Partidas"),
+    ("Juegos guardados", "Partidas"),
+    ("AppData/Roaming", "AppData/Roaming"),
     ("Documents", "Documentos"),
     ("Pictures", "Imágenes"),
     ("Desktop", "Escritorio"),
@@ -447,7 +457,9 @@ fn rutas_datos(raiz: &Path, tipo: &Tipo) -> Vec<(PathBuf, PathBuf)> {
             .iter()
             .flat_map(|u| {
                 WINDOWS.iter().filter_map(move |(o, d)| {
-                    let mut ruta = hijo(raiz, "Users")?.join(u);
+                    let mut ruta = hijo(raiz, "Users")
+                        .or_else(|| hijo(raiz, "Usuarios"))?
+                        .join(u);
                     for parte in o.split('/') {
                         ruta = hijo(&ruta, parte)?;
                     }
@@ -462,46 +474,19 @@ fn rutas_datos(raiz: &Path, tipo: &Tipo) -> Vec<(PathBuf, PathBuf)> {
         Tipo::Linux { .. } => usuarios(&raiz.join("home"), &["lost+found"])
             .into_iter()
             .map(|u| (raiz.join("home").join(&u), Path::new("home").join(u)))
-            .chain(std::iter::once((raiz.join("root"), "root".into())))
+            .chain(
+                ["root", "srv", "opt", "usr/local", "var/spool/cron", "etc"]
+                    .into_iter()
+                    .map(|p| {
+                        (
+                            raiz.join(p),
+                            PathBuf::from(if p == "etc" { "sistema" } else { p }),
+                        )
+                    }),
+            )
             .collect(),
     }
 }
-fn descartar(p: &Path) -> bool {
-    p.iter().any(|s| {
-        matches!(
-            s.to_str(),
-            Some(
-                ".cache"
-                    | "Cache"
-                    | "cache2"
-                    | "Code Cache"
-                    | "GPUCache"
-                    | "ShaderCache"
-                    | "Service Worker"
-                    | "node_modules"
-                    | "target"
-                    | "__pycache__"
-                    | ".Trash"
-                    | "$Recycle.Bin"
-                    | "Temp"
-                    | "INetCache"
-                    | "lost+found"
-            )
-        )
-    }) || [
-        ".local/share/Trash",
-        ".local/share/containers",
-        ".local/share/docker",
-        ".var/app",
-    ]
-    .iter()
-    .any(|s| p.starts_with(s))
-        || matches!(
-            p.extension().and_then(|e| e.to_str()),
-            Some("log" | "tmp" | "pyc")
-        )
-}
-
 /// Paquetes o programas del sistema viejo con su equivalente Linux.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Programas {
@@ -609,8 +594,33 @@ pub fn traducir_windows(nombre: &str, p: &mut Programas) {
         }
     }
 }
+fn flatpaks(raiz: &Path, tipo: &Tipo, destino: &mut BTreeSet<String>) {
+    let mut bases = match tipo {
+        Tipo::Linux { .. } => vec![PathBuf::from("var/lib/flatpak/app")],
+        Tipo::HomeLinux { .. } => Vec::new(),
+        Tipo::Windows { .. } => return,
+    };
+    for (src, id) in rutas_datos(raiz, tipo) {
+        if id.starts_with("home") || id == Path::new("root") {
+            if let Ok(hogar) = src.strip_prefix(raiz) {
+                bases.push(hogar.join(".local/share/flatpak/app"));
+            }
+        }
+    }
+    for ruta in bases {
+        if let Ok(dir) = seguro(raiz, &ruta) {
+            destino.extend(usuarios_todos(&dir).into_iter().filter(|id| {
+                id.contains('.')
+                    && id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            }));
+        }
+    }
+}
 fn programas(raiz: &Path, tipo: &Tipo) -> Programas {
     let mut p = Programas::default();
+    flatpaks(raiz, tipo, &mut p.flatpak);
     match tipo {
         Tipo::Windows { usuarios } => {
             let mut nombres = BTreeSet::new();
@@ -820,6 +830,8 @@ pub struct Entrada {
 /// Resultado de un rescate. Solo [`verificar`] lo marca como verificado.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Informe {
+    /// Estimación previa al rescate.
+    pub plan: Plan,
     /// Sistema de origen.
     pub sistema: Tipo,
     /// Directorio que contiene la copia.
@@ -863,7 +875,15 @@ fn seguro(base: &Path, rel: &Path) -> Result<PathBuf> {
     }
     Ok(r)
 }
-fn copiar_arbol(origen: &Path, destino: &Path, rel: &Path, informe: &mut Informe) -> Result<()> {
+fn copiar_arbol(
+    origen: &Path,
+    destino: &Path,
+    rel: &Path,
+    informe: &mut Informe,
+    reglas: &Reglas,
+    prefijo: &Path,
+    originales: &paquetes::Originales,
+) -> Result<()> {
     let actual = origen.join(rel);
     let entradas = match fs::read_dir(&actual) {
         Ok(e) => e,
@@ -883,12 +903,14 @@ fn copiar_arbol(origen: &Path, destino: &Path, rel: &Path, informe: &mut Informe
     lista.sort_by_key(std::fs::DirEntry::file_name);
     for e in lista {
         let r = rel.join(e.file_name());
-        if descartar(&r) {
+        if !reglas.seleccionar(prefijo, &r, &e.path(), originales)
+            && (reglas.incluir.is_empty() || !e.file_type()?.is_dir())
+        {
             continue;
         }
         let tipo = e.file_type()?;
         if tipo.is_dir() {
-            copiar_arbol(origen, destino, &r, informe)?;
+            copiar_arbol(origen, destino, &r, informe, reglas, prefijo, originales)?;
             continue;
         }
         if !tipo.is_file() {
@@ -1030,7 +1052,14 @@ pub fn entradas_verificadas(dir: &Path) -> Result<Vec<Entrada>> {
     ensure!(!entradas.is_empty(), "Manifiesto vacío");
     Ok(entradas)
 }
-fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe) -> Result<()> {
+fn copiar_datos(
+    raiz: &Path,
+    tipo: &Tipo,
+    destino: &Path,
+    informe: &mut Informe,
+    reglas: &Reglas,
+) -> Result<()> {
+    let originales = paquetes::Originales::leer(raiz);
     for (o, d) in rutas_datos(raiz, tipo) {
         let Ok(o) = seguro(raiz, o.strip_prefix(raiz)?) else {
             informe
@@ -1041,7 +1070,7 @@ fn copiar_datos(raiz: &Path, tipo: &Tipo, destino: &Path, informe: &mut Informe)
         if o.is_dir() {
             let dst = seguro(destino, &d)?;
             ensure!(!dst.exists(), "Destino duplicado {}", d.display());
-            copiar_arbol(&o, &dst, Path::new(""), informe)?;
+            copiar_arbol(&o, &dst, Path::new(""), informe, reglas, &d, &originales)?;
         }
     }
     Ok(())
@@ -1071,15 +1100,25 @@ fn guardar(destino: &Path, nombre: &str, datos: &[u8], informe: &mut Informe) ->
 /// # Errors
 ///
 /// Si no se reconoce el origen o no se puede copiar o verificar el rescate.
-#[expect(
-    clippy::too_many_lines,
-    reason = "mantiene explícito el orden de validación, copia y comprobación del rescate"
-)]
 pub fn rescatar_en(
     e: &dyn Entorno,
     origen: &str,
     destino: &Path,
     simular: bool,
+) -> Result<Informe> {
+    rescatar_con(e, origen, destino, simular, &Reglas::default(), false)
+}
+#[expect(
+    clippy::too_many_lines,
+    reason = "mantiene explícito el orden de validación, copia y comprobación del rescate"
+)]
+fn rescatar_con(
+    e: &dyn Entorno,
+    origen: &str,
+    destino: &Path,
+    simular: bool,
+    reglas: &Reglas,
+    json: bool,
 ) -> Result<Informe> {
     let todas = particiones(e)?;
     let p = todas
@@ -1126,7 +1165,13 @@ pub fn rescatar_en(
             nombre_os(raiz, &tipo),
         ))
     })?;
+    let mut plan = Plan::default();
+    plan::analizar_disco(e, origen, reglas, &mut plan)?;
+    if !json {
+        eprintln!("{plan}");
+    }
     let mut informe = Informe {
+        plan,
         sistema: tipo.clone(),
         origen: p.dispositivo.clone(),
         destino: destino.clone(),
@@ -1140,26 +1185,7 @@ pub fn rescatar_en(
         return Ok(informe);
     }
     con_montaje(e, &p, |raiz| {
-        copiar_datos(raiz, &tipo, &destino, &mut informe)?;
-        if let Tipo::Linux { .. } = tipo {
-            for o in [
-                "etc/fstab",
-                "etc/hostname",
-                "etc/locale.conf",
-                "etc/vconsole.conf",
-                "etc/locale.gen",
-            ] {
-                let Ok(src) = seguro(raiz, Path::new(o)) else {
-                    // Enlace legítimo del origen (p. ej. Ubuntu
-                    // vconsole.conf -> default/keyboard): no se sigue.
-                    informe.omitidos.push(format!("Enlace en origen: /{o}"));
-                    continue;
-                };
-                if let Ok(d) = fs::read(src) {
-                    guardar(&destino, &format!("sistema/{}", &o[4..]), &d, &mut informe)?;
-                }
-            }
-        }
+        copiar_datos(raiz, &tipo, &destino, &mut informe, reglas)?;
         Ok(())
     })?;
     if let Some(h) = home.as_ref() {
@@ -1173,13 +1199,11 @@ pub fn rescatar_en(
                 !destino.starts_with(raiz.canonicalize()?),
                 "El destino está dentro del /home de origen"
             );
-            let us = usuarios(raiz, NO_USUARIOS);
-            copiar_datos(
-                raiz,
-                &Tipo::HomeLinux { usuarios: us },
-                &destino,
-                &mut informe,
-            )
+            let hogar = Tipo::HomeLinux {
+                usuarios: usuarios(raiz, NO_USUARIOS),
+            };
+            flatpaks(raiz, &hogar, &mut informe.programas.flatpak);
+            copiar_datos(raiz, &hogar, &destino, &mut informe, reglas)
         })?;
     }
     let mut texto = String::new();
@@ -1216,11 +1240,22 @@ pub fn rescatar_en(
 ///
 /// Si el origen no aparece o el rescate no puede completarse y verificarse.
 pub fn rescatar(origen: &str, destino: &Path, json: bool, simular: bool) -> Result<()> {
-    let i = rescatar_en(&Real, origen, destino, simular)?;
+    rescatar_reglas(origen, destino, json, simular, &Reglas::default())
+}
+/// # Errors
+/// Falla si no se puede montar, copiar o verificar el origen.
+pub fn rescatar_reglas(
+    origen: &str,
+    destino: &Path,
+    json: bool,
+    simular: bool,
+    reglas: &Reglas,
+) -> Result<()> {
+    let i = rescatar_con(&Real, origen, destino, simular, reglas, json)?;
     if json {
         println!(
             "{}",
-            serde_json::json!({"verificado": i.verificado(), "simulado": simular, "archivos": i.entradas.len(), "bytes": i.bytes(), "destino": i.destino, "omitidos": i.omitidos})
+            serde_json::json!({"plan":i.plan,"verificado": i.verificado(), "simulado": simular, "archivos": i.entradas.len(), "bytes": i.bytes(), "destino": i.destino, "omitidos": i.omitidos})
         );
         return Ok(());
     }

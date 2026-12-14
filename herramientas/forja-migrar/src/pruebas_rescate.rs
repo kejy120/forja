@@ -131,7 +131,9 @@ fn rescata_linux_verifica_y_bloquea_formateo_si_cambia() -> Result<()> {
         fs::read_to_string(dst.join("home/ana/Documentos/tesis.odt"))?,
         "tesis"
     );
-    assert!(!dst.join("home/ana/.cache").exists() && !dst.join("home/ana/p/node_modules").exists());
+    assert!(
+        !dst.join("home/ana/.cache").exists() && dst.join("home/ana/p/node_modules/a").exists()
+    );
     assert_eq!(i.programas.arch, BTreeSet::from(["vlc".into()]));
     assert_eq!(i.programas.forja_app, BTreeSet::from(["app-x".into()]));
     assert!(fs::read_to_string(dst.join("rescate.json"))?.contains("/dev/sda3"));
@@ -279,5 +281,65 @@ fn rescate_privado_rechaza_enlaces_y_nombres_ambiguos() -> Result<()> {
     assert!(rescatar_en(&e, "/dev/sda2", &dst, false).is_err());
     assert_eq!(fs::metadata(&dst)?.permissions().mode() & 0o777, 0o700);
     assert!(!dst.join(MANIFIESTO).exists());
+    Ok(())
+}
+
+#[test]
+fn plan_linux_coincide_con_rescate_y_compara_paquetes() -> Result<()> {
+    let t = tempfile::tempdir()?;
+    let e = entorno(t.path());
+    let lin = &e.discos["/dev/sda2"];
+    let home = &e.discos["/dev/sda3"];
+    fs::create_dir_all(lin.join("var/lib/flatpak/app/org.example.Sistema"))?;
+    fs::create_dir_all(home.join("ana/.local/share/flatpak/app/org.example.Usuario"))?;
+    for ruta in [
+        "srv/web/index",
+        "opt/app/datos",
+        "usr/local/bin/app",
+        "var/spool/cron/ana",
+        "etc/cups/printers.conf",
+        "etc/NetworkManager/system-connections/casa",
+        "etc/cambio",
+    ] {
+        escribir(lin, ruta, "xx");
+    }
+    escribir(lin, "etc/original", "abc");
+    escribir(lin,"var/lib/pacman/local/app-1/files","%BACKUP%\netc/original\t900150983cd24fb0d6963f7d28e17f72\netc/cambio\t900150983cd24fb0d6963f7d28e17f72\n");
+    for ruta in [
+        "ana/.ssh/id",
+        "ana/.gnupg/key",
+        "ana/.local/share/containers/datos",
+        "ana/.var/app/juego/partida",
+        "ana/.local/share/libvirt/vm.qcow2",
+        "ana/.cache/conservar.log",
+    ] {
+        escribir(home, ruta, "x");
+    }
+    for ruta in ["var/log/journal/a", "var/cache/a", "swapfile"] {
+        escribir(lin, ruta, "xx");
+    }
+    let reglas = Reglas {
+        sin_regenerables: true,
+        incluir: vec![glob::Pattern::new("conservar.log")?],
+        ..Default::default()
+    };
+    let dst = t.path().join("salida");
+    let i = rescatar_con(&e, "/dev/sda2", &dst, false, &reglas, true)?;
+    assert_eq!(i.plan.excluidos, 11);
+    assert!(i.programas.flatpak.contains("org.example.Usuario"));
+    assert!(i.programas.flatpak.contains("org.example.Sistema"));
+    assert_eq!(i.plan.categorias["Claves"].incluidos, 2);
+    assert_eq!(
+        i.plan.incluidos,
+        i.entradas
+            .iter()
+            .filter(|x| x.ruta != Path::new("programas.tsv") && x.ruta != Path::new("rescate.json"))
+            .map(|x| x.bytes)
+            .sum::<u64>()
+    );
+    assert!(!dst.join("sistema/original").exists());
+    assert!(!dst.join("home/ana/p/node_modules/a").exists());
+    assert!(dst.join("home/ana/.cache/conservar.log").is_file());
+    assert!(dst.join("sistema/cambio").is_file());
     Ok(())
 }

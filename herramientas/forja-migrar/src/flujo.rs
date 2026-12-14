@@ -53,6 +53,7 @@ pub fn empaquetar(
     ignorar: Option<&Path>,
 ) -> Result<()> {
     let (mut i, archivos) = inventario::recoger(r, run, o)?;
+    super::mostrar(&i.plan, o.json)?;
     let mut tar = tar::Builder::new(out);
     let mut hash = Sha256::new();
     for (p, ruta) in archivos {

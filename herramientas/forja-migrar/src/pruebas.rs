@@ -68,7 +68,11 @@ fn viaje_multiusuario_y_simulacion() -> Result<()> {
     archivo(&d.sistema, "proc/cpuinfo", "vendor_id : AuthenticAMD");
     let copia = tmp.path().join("copia.tar.zst");
     let o = Opciones {
-        excluir: vec![glob::Pattern::new("*.bak")?],
+        reglas: Reglas {
+            sin_regenerables: true,
+            excluir: vec![glob::Pattern::new("*.bak")?],
+            ..Default::default()
+        },
         ..Default::default()
     };
     exportar(&r, &origen, &copia, &o, false)?;
@@ -363,5 +367,43 @@ fn cambio_durante_importacion_no_sustituye_el_original() -> Result<()> {
     };
     assert!(restaurar::importar_rescate(&destino, &run, &dir, false).is_err());
     assert_eq!(fs::read_to_string(destino.hogar.join("dato"))?, "original");
+    Ok(())
+}
+
+#[test]
+fn exportacion_aplica_reglas_y_no_instala_datos_de_sistema_como_root() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let origen_local = raiz(&tmp.path().join("origen"));
+    let destino = raiz(&tmp.path().join("destino"));
+    for p in [
+        "srv/web/index",
+        "etc/cups/printers.conf",
+        "etc/NetworkManager/system-connections/casa",
+        "home/ana/proyecto/target/dato",
+        "home/ana/.cache/guardar.log",
+        "home/ana/.cache/otro.log",
+    ] {
+        archivo(&origen_local.sistema, p, "abc");
+    }
+    let opciones = Opciones {
+        reglas: Reglas {
+            incluir: vec![glob::Pattern::new("guardar.log")?],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let (inv, _) = inventario::recoger(&origen_local, &origen, &opciones)?;
+    assert_eq!((inv.plan.incluidos, inv.plan.excluidos), (15, 3));
+    let copia = tmp.path().join("rescate.tar.zst");
+    exportar(&origen_local, &origen, &copia, &opciones, false)?;
+    restaurar::importar(&destino, &|_| Ok(String::new()), Some(&copia), false)?;
+    assert!(destino
+        .hogar
+        .join("Rescate del sistema/srv/web/index")
+        .is_file());
+    assert!(!destino.sistema.join("srv/web/index").exists());
+    assert!(destino.hogar.join("proyecto/target/dato").is_file());
+    assert!(destino.hogar.join(".cache/guardar.log").is_file());
+    assert!(!destino.hogar.join(".cache/otro.log").exists());
     Ok(())
 }

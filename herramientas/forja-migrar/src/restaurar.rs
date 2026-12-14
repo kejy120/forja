@@ -13,6 +13,16 @@ pub(super) struct Archivo {
 }
 
 fn destino(r: &Rutas, p: &Path) -> Result<(PathBuf, bool)> {
+    if let Ok(rel) = p.strip_prefix("sistema") {
+        ensure!(
+            permitido(rel) && !rel.as_os_str().is_empty(),
+            "Ruta de sistema inválida"
+        );
+        return Ok((
+            seguro(&r.hogar, &Path::new("Rescate del sistema").join(rel))?,
+            false,
+        ));
+    }
     let (base, rel, admin) = match p.to_str() {
         Some("tema") => (&r.forja, Path::new(".config/forja/tema"), false),
         Some("perfiles") => (
@@ -126,7 +136,11 @@ pub(super) fn verificar(
         } else {
             let (dst, admin) = destino(r, &p)?;
             ensure!(
-                !carpeta || (!admin && (p.starts_with("home") || p.starts_with("usuario"))),
+                !carpeta
+                    || (!admin
+                        && (p.starts_with("home")
+                            || p.starts_with("usuario")
+                            || p.starts_with("sistema"))),
                 "Directorio inválido"
             );
             ensure!(destinos.insert(dst), "Destino duplicado");
@@ -193,7 +207,7 @@ fn propietario(r: &Rutas, p: &Path) -> Result<fs::Metadata> {
         r.sistema
             .join("home")
             .join(rel.iter().next().context("Sin usuario")?)
-    } else if p.starts_with("usuario") {
+    } else if p.starts_with("usuario") || p.starts_with("sistema") {
         r.hogar.clone()
     } else {
         r.forja.clone()

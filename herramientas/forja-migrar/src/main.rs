@@ -2,6 +2,7 @@
 
 use anyhow::{ensure, Context, Result};
 use clap::{Parser, Subcommand};
+use forja_migrar::{permitido, Plan, Reglas};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet as Set,
@@ -27,6 +28,14 @@ struct Cli {
 }
 #[derive(Subcommand)]
 enum Accion {
+    /// Muestra los bytes que se guardarían sin escribir la copia.
+    Analizar {
+        /// Raíz, dispositivo o UUID. Sin origen se analiza la exportación local.
+        #[arg(long)]
+        origen: Option<String>,
+        #[command(flatten)]
+        opciones: Opciones,
+    },
     Exportar {
         #[arg(long, default_value = "forja.tar.zst")]
         salida: PathBuf,
@@ -56,6 +65,8 @@ enum Accion {
     },
     /// Monta solo lectura, copia datos y verifica hashes. Distinto de 0 = no particionar.
     Rescatar {
+        #[command(flatten)]
+        reglas: Reglas,
         #[arg(long)]
         origen: String,
         #[arg(long)]
@@ -75,6 +86,10 @@ enum Accion {
     },
 }
 #[derive(Default, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "banderas independientes de la línea de órdenes"
+)]
 struct Opciones {
     /// Conserva dotfiles sin documentos, perfiles privados ni claves.
     #[arg(long)]
@@ -85,12 +100,16 @@ struct Opciones {
     /// Copia archivos de usuario sin consultar paquetes ni activar servicios del sistema.
     #[arg(long, conflicts_with_all = ["solo_config", "sin_datos"])]
     solo_archivos: bool,
-    /// Glob relativo al hogar, a la raíz o al nombre. Repetible.
-    #[arg(long, value_name = "PATRÓN")]
-    excluir: Vec<glob::Pattern>,
+    #[command(flatten)]
+    reglas: Reglas,
+    /// Imprime el plan en JSON.
+    #[arg(long)]
+    json: bool,
 }
 #[derive(Default, Serialize, Deserialize, Debug)]
 struct Inventario {
+    #[serde(skip)]
+    plan: Plan,
     version: u8,
     solo_config: bool,
     origen: String,
@@ -127,44 +146,6 @@ fn nombre(s: &str) -> bool {
         && !s.starts_with(['-', '.'])
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._+@-".contains(&b))
-}
-fn permitido(p: &Path) -> bool {
-    p.components().all(|c| matches!(c, Component::Normal(_)))
-        && !p.iter().any(|s| {
-            matches!(
-                s.to_str(),
-                Some(
-                    ".cache"
-                        | "Cache"
-                        | "Code Cache"
-                        | "GPUCache"
-                        | "cache2"
-                        | "node_modules"
-                        | "target"
-                        | "__pycache__"
-                        | ".Trash"
-                        | ".pytest_cache"
-                        | ".mypy_cache"
-                        | ".gradle-cache"
-                )
-            )
-        })
-        && ![
-            ".local/share/Trash",
-            ".local/share/containers",
-            ".local/share/docker",
-            ".local/share/flatpak/runtime",
-            ".cargo/registry",
-            ".npm/_cacache",
-            ".local/state/log",
-            ".rustup/tmp",
-        ]
-        .iter()
-        .any(|s| p.starts_with(s))
-        && !matches!(
-            p.extension().and_then(|s| s.to_str()),
-            Some("log" | "tmp" | "pyc")
-        )
 }
 fn etc(p: &Path) -> bool {
     permitido(p)
@@ -207,7 +188,14 @@ fn seguro(base: &Path, p: &Path) -> Result<PathBuf> {
     Ok(ruta)
 }
 fn main() -> Result<()> {
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
+    match &mut cli.accion {
+        Accion::Analizar { opciones, .. }
+        | Accion::Exportar { opciones, .. }
+        | Accion::Enviar { opciones, .. } => opciones.reglas.cargar()?,
+        Accion::Rescatar { reglas, .. } => reglas.cargar()?,
+        _ => {}
+    }
     let hogar = PathBuf::from(env::var_os("HOME").context("Falta HOME")?);
     let r = Rutas {
         sistema: "/".into(),
@@ -215,6 +203,14 @@ fn main() -> Result<()> {
         hogar,
     };
     match cli.accion {
+        Accion::Analizar { origen, opciones } => {
+            let plan = if let Some(origen) = origen {
+                forja_migrar::analizar_con(&origen, &opciones.reglas)?
+            } else {
+                inventario::recoger(&r, &sistema, &opciones)?.0.plan
+            };
+            mostrar(&plan, opciones.json)
+        }
         Accion::Exportar {
             salida,
             cifrar,
@@ -228,11 +224,12 @@ fn main() -> Result<()> {
         Accion::Recibir { simular } => restaurar::importar(&r, &sistema, None, simular),
         Accion::Detectar { json } => forja_migrar::detectar(json),
         Accion::Rescatar {
+            reglas,
             origen,
             destino,
             json,
             simular,
-        } => forja_migrar::rescatar(&origen, &destino, json, simular),
+        } => forja_migrar::rescatar_reglas(&origen, &destino, json, simular, &reglas),
         Accion::Verificar { ruta } => {
             println!(
                 "{} archivos verificados",
@@ -247,4 +244,13 @@ fn main() -> Result<()> {
             restaurar::importar(&r, &sistema, Some(&archivo), simular)
         }
     }
+}
+
+fn mostrar(plan: &Plan, json: bool) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string(plan)?);
+    } else {
+        println!("{plan}");
+    }
+    Ok(())
 }
