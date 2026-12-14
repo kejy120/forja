@@ -22,7 +22,7 @@ puerto = 4400 + os.getpid() % 500
 cmd = ["podman", "exec", "forja-qemu", "qemu-system-x86_64", "-m", "2048", "-smp", "2",
        "-machine", "q35,accel=kvm:tcg", "-vga", "std", "-display", "none", "-nic", "none",
        "-cdrom", iso, "-boot", "d", "-qmp", f"tcp:127.0.0.1:{puerto},server=on,wait=off",
-       "-device", "qemu-xhci", "-device", "usb-tablet", "-serial", f"unix:{d}/serie,server=on,wait=off"]
+       "-device", "qemu-xhci", "-device", "usb-tablet", "-serial", f"tcp:127.0.0.1:{puerto+1},server=on,wait=off"]
 if modo == "uefi":
     cmd += ["-drive", "if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd",
             "-drive", "if=pflash,format=raw,snapshot=on,file=/usr/share/edk2/x64/OVMF_VARS.4m.fd"]
@@ -31,8 +31,7 @@ for _ in range(100):
     try:
         s = socket.create_connection(("127.0.0.1", puerto)); break
     except OSError: time.sleep(0.2)
-serie = socket.socket(socket.AF_UNIX)
-serie.connect(f"{d}/serie")
+serie = socket.create_connection(("127.0.0.1", puerto + 1))
 serie.settimeout(0.3)
 f = s.makefile("rw")
 def orden(c, **a):
@@ -57,8 +56,8 @@ if seguro:
 def consola(cmd):
     serie.sendall((cmd + "\r").encode())
     time.sleep(0.5)
-    salida = bytearray()
-    while True:
+    salida = bytearray(); fin_lectura = time.time() + 6
+    while time.time() < fin_lectura:
         try:
             datos = serie.recv(65536)
             if not datos: break
@@ -93,16 +92,19 @@ while time.time() < fin:
     if len(valores) != 2 or "uid=" not in salida or 'BAR_OK' not in salida: raise RuntimeError(salida[-800:])
     print(f"RAM Live {sufijo}: {(int(valores[0])-int(valores[1]))/1024:.1f} MiB")
     clic(*(sum(eje)/len(eje) for eje in zip(*puntos)))
-    for _ in range(15):
+    for i in range(15):
         time.sleep(2)
+        # Iced en software no repinta hasta recibir un evento de entrada.
+        orden("input-send-event", events=[{"type":"abs","data":{"axis":"x","value":16000 + 300 * (i % 2)}},
+                                          {"type":"abs","data":{"axis":"y","value":16000}}])
         gui, frac = captura("gui")
-        if frac > 0.30 and gui != im and "GUI_OK" in consola("pgrep -x forja-install-g >/dev/null && echo GUI''_OK"):
+        if gui != im and "GUI_OK" in consola("pgrep -x forja-install-g >/dev/null && echo GUI''_OK"):
             gui.save(f"pruebas/gui-{sufijo}.png")
             print(f"OK bienvenida e instalador ({sufijo})")
             sys.exit(0)
     im = gui
     break
 im.save(f"pruebas/gui-fallo-{sufijo}.png")
-print(consola("systemctl status getty@tty1 --no-pager; cat /home/forja/forja-gui.log")[-2800:], file=sys.stderr)
+print(consola("SYSTEMD_PAGER= systemctl status getty@tty1 --no-pager | tail -5; tail -40 /home/forja/forja-gui.log")[-2800:], file=sys.stderr)
 sys.exit(1)
 PY

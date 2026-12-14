@@ -12,3 +12,4 @@
 /target/publicar/
 /out-arm/
 pruebas/.gui-*/
+pruebas/gui-fallo-*.png

@@ -1,13 +1,72 @@
 {
- "modules-left": ["custom/apps", "custom/instalar", "custom/web", "custom/archivos", "custom/terminal"],
- "modules-right": ["custom/red", "custom/bt", "custom/audio", "clock", "custom/apagar"],
- "custom/apps": {"format":"Forja", "on-click":"rofi -show drun"},
- "custom/instalar": {"format":"↓ Instalar Forja", "on-click":"forja-live-instalar"},
- "custom/web": {"format":"Firefox", "on-click":"firefox"},
- "custom/archivos": {"format":"Archivos", "on-click":"thunar"},
- "custom/terminal": {"format":"Terminal", "on-click":"foot"},
- "custom/red": {"format":"Red", "on-click":"foot nmtui", "on-click-right":"nm-connection-editor"},
- "custom/bt": {"format":"BT", "on-click":"blueman-manager"},
- "custom/audio": {"format":"Audio", "on-click":"pavucontrol"},
- "custom/apagar": {"format":"⏻", "on-click":"systemctl poweroff"}
+ "modules-left": [
+  "custom/apps",
+  "custom/instalar",
+  "custom/web",
+  "custom/archivos",
+  "custom/terminal"
+ ],
+ "modules-right": [
+  "custom/red",
+  "custom/bt",
+  "custom/audio",
+  "clock",
+  "custom/apagar"
+ ],
+ "custom/apps": {
+  "format": "{}",
+  "on-click": "rofi -show drun",
+  "exec": "echo \"Forja\"",
+  "interval": "once"
+ },
+ "custom/instalar": {
+  "format": "{}",
+  "on-click": "forja-live-instalar",
+  "exec": "echo \"\\u2193 Instalar Forja\"",
+  "interval": "once"
+ },
+ "custom/web": {
+  "format": "{}",
+  "on-click": "firefox",
+  "exec": "echo \"Firefox\"",
+  "interval": "once"
+ },
+ "custom/archivos": {
+  "format": "{}",
+  "on-click": "thunar",
+  "exec": "echo \"Archivos\"",
+  "interval": "once"
+ },
+ "custom/terminal": {
+  "format": "{}",
+  "on-click": "foot",
+  "exec": "echo \"Terminal\"",
+  "interval": "once"
+ },
+ "custom/red": {
+  "format": "{}",
+  "on-click": "foot nmtui",
+  "on-click-right": "nm-connection-editor",
+  "exec": "echo \"Red\"",
+  "interval": "once"
+ },
+ "custom/bt": {
+  "format": "{}",
+  "on-click": "blueman-manager",
+  "exec": "echo \"BT\"",
+  "interval": "once"
+ },
+ "custom/audio": {
+  "format": "{}",
+  "on-click": "pavucontrol",
+  "exec": "echo \"Audio\"",
+  "interval": "once"
+ },
+ "custom/apagar": {
+  "format": "{}",
+  "on-click": "systemctl poweroff",
+  "exec": "echo \"\\u23fb\"",
+  "interval": "once"
+ },
+ "height": 34
 }
